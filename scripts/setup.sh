@@ -290,7 +290,11 @@ bridge_setup() { # bridge_setup NAME IMAGE SERVICE PORT DBNAME
       .encryption.require = false |
       .backfill.enabled = true |
       .backfill.max_initial_messages = 100 |
-      .backfill.max_catchup_messages = 500
+      .backfill.max_catchup_messages = 500 |
+      .backfill.queue.enabled = true |
+      .backfill.queue.batch_size = 100 |
+      .backfill.queue.batch_delay = 20 |
+      .backfill.queue.max_batches = -1
     " "$dburi"
   else
     # legacy config (mautrix-discord)
@@ -303,8 +307,9 @@ bridge_setup() { # bridge_setup NAME IMAGE SERVICE PORT DBNAME
       .bridge.login_shared_secret_map[strenv(S)] = strenv(DPTOKEN) |
       .bridge.encryption.allow = false |
       .bridge.encryption.default = false |
-      .bridge.backfill.forward_limits.initial.dm = 100 |
-      .bridge.backfill.forward_limits.missed.dm = 100
+      .bridge.startup_private_channel_create_limit = 25 |
+      .bridge.backfill.forward_limits.initial.dm = 5000 |
+      .bridge.backfill.forward_limits.missed.dm = -1
     " "$dburi"
   fi
 

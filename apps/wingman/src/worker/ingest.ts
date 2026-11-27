@@ -219,8 +219,8 @@ export class Ingestor {
     }
   }
 
-  /** Pull older history for a freshly discovered DM (never triggers replies). */
-  async backfill(roomId: string, from?: string, maxPages = 5): Promise<number> {
+  /** Pull older history for a freshly discovered DM, up to 30k events (never triggers replies). */
+  async backfill(roomId: string, from?: string, maxPages = 300): Promise<number> {
     const room = await this.ensureRoom(roomId);
     if (room.kind !== "DM" || room.backfilled) return 0;
     let token = from;
