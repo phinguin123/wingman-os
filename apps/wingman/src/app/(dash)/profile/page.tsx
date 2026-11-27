@@ -3,6 +3,9 @@ import { saveProfile } from "@/app/actions";
 import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 import { DEFAULT_ANTI_SLOP } from "@/lib/claude/prompts";
 
+const ex = (p?: string) => (p ? `예) ${p}` : undefined);
+const INPUT = "input placeholder:italic placeholder:text-zinc-600";
+
 function Field({
   name,
   label,
@@ -19,16 +22,31 @@ function Field({
   return (
     <div>
       <label className="label">{label}</label>
-      <input name={name} type={type} defaultValue={value ?? ""} placeholder={placeholder} className="input" />
+      <input name={name} type={type} defaultValue={value ?? ""} placeholder={ex(placeholder)} className={INPUT} />
     </div>
   );
 }
 
-function Area({ name, label, value, placeholder, rows = 3 }: { name: string; label: string; value: string; placeholder?: string; rows?: number }) {
+function Area({
+  name,
+  label,
+  value,
+  placeholder,
+  rows = 3,
+  hint,
+}: {
+  name: string;
+  label: string;
+  value: string;
+  placeholder?: string;
+  rows?: number;
+  hint?: React.ReactNode;
+}) {
   return (
     <div className="sm:col-span-2">
       <label className="label">{label}</label>
-      <textarea name={name} defaultValue={value} placeholder={placeholder} rows={rows} className="input" />
+      <textarea name={name} defaultValue={value} placeholder={ex(placeholder)} rows={rows} className={INPUT} />
+      {hint}
     </div>
   );
 }
@@ -82,6 +100,17 @@ export default async function ProfilePage() {
           label="15–30 real messages you've written (one per line, Korean / English as you actually type)"
           value={p.voiceSamples}
           rows={12}
+          hint={
+            p.voiceSamples.trim() ? (
+              <p className="mt-1 text-xs text-emerald-400">
+                ✓ {p.voiceSamples.split("\n").filter((l) => l.trim()).length} messages saved
+              </p>
+            ) : (
+              <p className="mt-1 text-xs text-amber-300">
+                ⚠ Nothing saved here yet. The grey text is only an example: type or paste your own messages, then press Save.
+              </p>
+            )
+          }
           placeholder={"ㅋㅋㅋㅋ아 그거 진짜 웃기다\n오늘 뭐함\n헐 대박\n나 지금 퇴근~\n그럼 담주에 가보자 ㅋㅋ"}
         />
         <Field name="laughStyle" label="Laugh style" value={p.laughStyle} placeholder="ㅋㅋ (ㅎㅎ 거의 안 씀)" />
