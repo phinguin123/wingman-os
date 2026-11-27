@@ -135,7 +135,7 @@ export async function saveProfile(form: FormData) {
 export async function createContact(form: FormData) {
   await requireAuth();
   const name = s(form, "name");
-  if (!name) return;
+  if (!name) return { error: "Type a name for the contact first" };
   const c = await prisma.contact.create({ data: { name } });
   redirect(`/contacts/${c.id}?tab=settings`);
 }
@@ -213,7 +213,7 @@ export async function requestSuggestion(contactId: string, steer?: string) {
     where: { contactId, roomId: { not: null } },
     orderBy: { ts: "desc" },
   });
-  if (!last?.roomId) throw new Error("This contact has no linked Instagram/Discord room yet");
+  if (!last?.roomId) return { error: "Link an Instagram or Discord chat to this contact first (Settings tab → Link another chat)" };
   await prisma.replyJob.updateMany({
     where: { contactId, status: "AWAITING_APPROVAL", countdownActive: false },
     data: { status: "SKIPPED", cancelReason: "replaced by a new suggestion" },
@@ -239,7 +239,7 @@ export async function approveJob(jobId: string, bubbles: string[]) {
   await requireAuth();
   const ok = await approve(jobId, bubbles.slice(0, 5));
   revalidatePath("/", "layout");
-  return ok;
+  if (!ok) return { error: "This suggestion is no longer open (already sent, skipped or replaced). The page will refresh." };
 }
 
 export async function skipJob(jobId: string) {
@@ -279,7 +279,7 @@ export async function restartCountdown(jobId: string, seconds: number, bubbles?:
 export async function sendManual(contactId: string, roomId: string, text: string) {
   await requireAuth();
   const bubbles = text.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 5);
-  if (!bubbles.length) return;
+  if (!bubbles.length) return { error: "Type a message first" };
   const room = await prisma.matrixRoom.findFirstOrThrow({ where: { id: roomId, contactId } });
   const settings = await getSettings();
   await prisma.replyJob.updateMany({
@@ -312,7 +312,7 @@ export async function linkRoom(roomId: string, form: FormData) {
   let contactId = s(form, "contactId");
   const newName = s(form, "newName");
   if (!contactId && newName) contactId = (await prisma.contact.create({ data: { name: newName } })).id;
-  if (!contactId) return;
+  if (!contactId) return { error: "Pick a contact from the list, or type a name to create a new one" };
   await prisma.matrixRoom.update({ where: { id: roomId }, data: { contactId, ignored: false } });
   await prisma.message.updateMany({ where: { roomId }, data: { contactId } });
   const [lastIn, lastOut] = await Promise.all([
@@ -352,7 +352,7 @@ export async function setRoomIgnored(roomId: string, ignored: boolean) {
 export async function addMemory(contactId: string, form: FormData) {
   await requireAuth();
   const content = s(form, "content");
-  if (!content) return;
+  if (!content) return { error: "Type the detail to pin first" };
   await prisma.memoryItem.create({
     data: { contactId, category: s(form, "category") || "other", content, source: "MANUAL" },
   });

@@ -1,5 +1,6 @@
 import { getProfile } from "@/lib/settings";
 import { saveProfile } from "@/app/actions";
+import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 import { DEFAULT_ANTI_SLOP } from "@/lib/claude/prompts";
 
 function Field({
@@ -35,13 +36,16 @@ function Area({ name, label, value, placeholder, rows = 3 }: { name: string; lab
 export default async function ProfilePage() {
   const p = await getProfile();
   return (
-    <form action={saveProfile} className="space-y-6">
+    <ActionForm action={saveProfile} success="Profile saved. Every new reply will use it." className="space-y-6" warnUnsaved>
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-lg font-semibold">My Profile</h1>
           <p className="text-sm text-zinc-400">Injected (prompt-cached) into every Claude call. The better this is, the more replies sound like you.</p>
         </div>
-        <button className="btn btn-primary">Save</button>
+        <div className="flex items-center gap-3">
+          <UnsavedHint />
+          <SubmitButton>Save</SubmitButton>
+        </div>
       </div>
 
       <section className="card grid gap-3 sm:grid-cols-2">
@@ -97,7 +101,10 @@ export default async function ProfilePage() {
         </details>
       </section>
 
-      <button className="btn btn-primary">Save profile</button>
-    </form>
+      <div className="flex items-center gap-3">
+        <SubmitButton>Save profile</SubmitButton>
+        <UnsavedHint />
+      </div>
+    </ActionForm>
   );
 }

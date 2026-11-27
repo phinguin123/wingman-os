@@ -17,6 +17,7 @@ import {
   RefreshStrategyButton,
 } from "@/components/client";
 import { ImportForm } from "@/components/ImportForm";
+import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 import { ContactBadges, ContactSidebar, PlatformBadge, roomLabel, TakeoverBadge, toJobView } from "@/components/ui";
 
 const TABS = ["timeline", "strategy", "memory", "settings", "import"] as const;
@@ -311,15 +312,15 @@ function MemoryTab({
   const grouped = CATS.map((c) => ({ c, items: memories.filter((m) => m.category === c) })).filter((g) => g.items.length);
   return (
     <div className="space-y-4">
-      <form action={addMemory.bind(null, contactId)} className="card flex flex-wrap gap-2">
+      <ActionForm action={addMemory.bind(null, contactId)} success="Pinned. Claude will remember this." className="card flex flex-wrap gap-2" resetOnSuccess>
         <select name="category" className="input w-auto">
           {CATS.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
         <input name="content" className="input flex-1" placeholder="e.g. 고양이 이름은 보리, 12/14 기말고사 끝남" required />
-        <button className="btn btn-primary">Pin detail</button>
-      </form>
+        <SubmitButton pendingText="Pinning…" doneText={null}>Pin detail</SubmitButton>
+      </ActionForm>
       <p className="text-xs text-zinc-500">
         Auto items are re-extracted by Opus on every strategy refresh. Pinned items (yours) are never removed automatically.
       </p>
@@ -333,7 +334,7 @@ function MemoryTab({
                 {m.source === "MANUAL" && <span className="mr-1 text-amber-300">📌</span>}
                 {m.content}
               </span>
-              <ActionButton action={deleteMemory.bind(null, m.id)} className="btn btn-ghost px-2 py-0.5 text-xs">
+              <ActionButton action={deleteMemory.bind(null, m.id)} className="btn btn-ghost px-2 py-0.5 text-xs" success="Removed">
                 ✕
               </ActionButton>
             </div>
@@ -361,7 +362,7 @@ function SettingsTab({
 }) {
   return (
     <div className="space-y-4">
-      <form action={updateContact.bind(null, contact.id)} className="card grid gap-3 sm:grid-cols-2">
+      <ActionForm action={updateContact.bind(null, contact.id)} success="Contact saved" className="card grid gap-3 sm:grid-cols-2" warnUnsaved>
         <div className="sm:col-span-2">
           <label className="label">Name</label>
           <input name="name" defaultValue={contact.name} className="input" />
@@ -379,10 +380,11 @@ function SettingsTab({
           <p><b>Semi-Auto</b>: best option queued with a countdown (edit / hold / skip, or Telegram buttons).</p>
           <p><b>Full-Auto</b>: waits for them to stop typing, then a human-like delay, then sends.</p>
         </div>
-        <div className="sm:col-span-2">
-          <button className="btn btn-primary">Save</button>
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <SubmitButton>Save</SubmitButton>
+          <UnsavedHint />
         </div>
-      </form>
+      </ActionForm>
 
       <div className="card space-y-2">
         <div className="label">Linked chats</div>
@@ -394,7 +396,7 @@ function SettingsTab({
               {r.displayName}
               <span className="hidden text-xs text-zinc-600 sm:inline">{r.remoteUserId}</span>
             </span>
-            <ActionButton action={unlinkRoom.bind(null, r.id)} confirm="Unlink this chat? Its messages move back to Unlinked.">
+            <ActionButton action={unlinkRoom.bind(null, r.id)} confirm="Unlink this chat? Its messages move back to Unlinked." success="Chat unlinked. It's back in Unlinked.">
               Unlink
             </ActionButton>
           </div>
@@ -405,7 +407,10 @@ function SettingsTab({
       </div>
 
       <div className="card flex flex-wrap gap-2">
-        <ActionButton action={setArchived.bind(null, contact.id, !contact.archived)}>
+        <ActionButton
+          action={setArchived.bind(null, contact.id, !contact.archived)}
+          success={contact.archived ? "Contact restored" : "Contact archived. Pending replies cancelled."}
+        >
           {contact.archived ? "Restore contact" : "Archive contact"}
         </ActionButton>
         <ActionButton

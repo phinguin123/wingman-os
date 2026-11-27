@@ -1,5 +1,6 @@
 import { getSettings } from "@/lib/settings";
 import { saveSettings } from "@/app/actions";
+import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 
 function Num({ name, label, value, step = 1, hint }: { name: string; label: string; value: number; step?: number; hint?: string }) {
   return (
@@ -27,10 +28,13 @@ export default async function SettingsPage() {
   const s = await getSettings();
   const telegram = !!process.env.TELEGRAM_BOT_TOKEN && !!process.env.TELEGRAM_ADMIN_CHAT_ID;
   return (
-    <form action={saveSettings} className="space-y-6">
+    <ActionForm action={saveSettings} success="Settings saved" className="space-y-6" warnUnsaved>
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">Settings</h1>
-        <button className="btn btn-primary">Save</button>
+        <div className="flex items-center gap-3">
+          <UnsavedHint />
+          <SubmitButton>Save</SubmitButton>
+        </div>
       </div>
 
       <section className="card space-y-3">
@@ -115,7 +119,10 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      <button className="btn btn-primary">Save settings</button>
-    </form>
+      <div className="flex items-center gap-3">
+        <SubmitButton>Save settings</SubmitButton>
+        <UnsavedHint />
+      </div>
+    </ActionForm>
   );
 }

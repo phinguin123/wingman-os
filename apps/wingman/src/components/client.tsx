@@ -14,6 +14,7 @@ import {
   setAutomation,
   skipJob,
 } from "@/app/actions";
+import { runAction, Spinner, useToast } from "./feedback";
 
 /** Re-renders server components on an interval so new messages / jobs appear. */
 export function AutoRefresh({ ms = 5000 }: { ms?: number }) {
@@ -29,10 +30,19 @@ export function AutoRefresh({ ms = 5000 }: { ms?: number }) {
 
 export function KillSwitch({ active, readOnly }: { active: boolean; readOnly: boolean }) {
   const [pending, start] = useTransition();
+  const toast = useToast();
   const on = active && !readOnly;
   return (
     <button
-      onClick={() => start(() => setAutomation(!active))}
+      onClick={() =>
+        start(async () => {
+          await runAction(
+            () => setAutomation(!active),
+            toast,
+            active ? "Automation paused. Nothing will be sent automatically." : "Automation is ACTIVE. Semi/Full-Auto contacts can now send.",
+          );
+        })
+      }
       disabled={pending}
       title={readOnly ? "Read-only: monthly spend cap reached" : "Global kill switch"}
       className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold tracking-wide ring-1 transition ${
@@ -41,7 +51,7 @@ export function KillSwitch({ active, readOnly }: { active: boolean; readOnly: bo
           : "bg-rose-500/15 text-rose-300 ring-rose-500/40 hover:bg-rose-500/25"
       }`}
     >
-      <span className={`h-2 w-2 rounded-full ${on ? "animate-pulse bg-emerald-400" : "bg-rose-400"}`} />
+      {pending ? <Spinner /> : <span className={`h-2 w-2 rounded-full ${on ? "animate-pulse bg-emerald-400" : "bg-rose-400"}`} />}
       {readOnly ? "READ-ONLY" : active ? "AUTOMATION: ACTIVE" : "AUTOMATION: PAUSED"}
     </button>
   );
@@ -77,6 +87,8 @@ export interface JobView {
 /** A pending suggestion: subtext read, 3 options, editable text, countdown controls. */
 export function JobPanel({ job, compact = false }: { job: JobView; compact?: boolean }) {
   const [pending, start] = useTransition();
+  const toast = useToast();
+  const act = (fn: () => Promise<unknown>, ok?: string) => start(async () => void (await runAction(fn, toast, ok)));
   const [sel, setSel] = useState(job.recommended ?? 0);
   const [text, setText] = useState((job.finalBubbles.length ? job.finalBubbles : job.options[job.recommended]?.bubbles ?? []).join("\n"));
   const [dirty, setDirty] = useState(false);
@@ -85,7 +97,7 @@ export function JobPanel({ job, compact = false }: { job: JobView; compact?: boo
     setSel(i);
     setText(job.options[i]?.bubbles.join("\n") ?? "");
     setDirty(true);
-    if (job.countdownActive) start(() => holdJob(job.id));
+    if (job.countdownActive) act(() => holdJob(job.id), "Countdown paused while you choose");
   };
   const bubbles = text.split("\n").map((x) => x.trim()).filter(Boolean);
   const open = job.status === "AWAITING_APPROVAL";
@@ -111,8 +123,8 @@ export function JobPanel({ job, compact = false }: { job: JobView; compact?: boo
             )}
           </span>
           {job.status === "SCHEDULED" && (
-            <button className="btn btn-danger" disabled={pending} onClick={() => start(() => skipJob(job.id))}>
-              Cancel
+            <button className="btn btn-danger" disabled={pending} onClick={() => act(() => skipJob(job.id), "Scheduled reply cancelled")}>
+              {pending ? <Spinner /> : "Cancel"}
             </button>
           )}
         </div>
@@ -173,7 +185,7 @@ export function JobPanel({ job, compact = false }: { job: JobView; compact?: boo
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              if (!dirty && job.countdownActive) start(() => holdJob(job.id));
+              if (!dirty && job.countdownActive) act(() => holdJob(job.id), "Countdown paused while you edit");
               setDirty(true);
             }}
             placeholder="One line per bubble"
@@ -182,28 +194,28 @@ export function JobPanel({ job, compact = false }: { job: JobView; compact?: boo
             <button
               className="btn btn-primary"
               disabled={pending || !bubbles.length}
-              onClick={() => start(async () => void (await approveJob(job.id, bubbles)))}
+              onClick={() => act(() => approveJob(job.id, bubbles), "Sending now. It shows up in the chat within a few seconds.")}
             >
-              Send {bubbles.length > 1 ? `(${bubbles.length} bubbles)` : ""}
+              {pending ? <Spinner /> : null} Send {bubbles.length > 1 ? `(${bubbles.length} bubbles)` : ""}
             </button>
             {job.countdownActive && job.sendAt ? (
               <>
                 <span className="text-sm text-amber-300">
                   Auto-sends in <Countdown to={job.sendAt} />
                 </span>
-                <button className="btn" disabled={pending} onClick={() => start(() => holdJob(job.id))}>
+                <button className="btn" disabled={pending} onClick={() => act(() => holdJob(job.id), "Countdown held. It won't send until you press Send.")}>
                   Hold
                 </button>
-                <button className="btn" disabled={pending} onClick={() => start(() => restartCountdown(job.id, 30 + Math.max(0, (new Date(job.sendAt!).getTime() - Date.now()) / 1000)))}>
+                <button className="btn" disabled={pending} onClick={() => act(() => restartCountdown(job.id, 30 + Math.max(0, (new Date(job.sendAt!).getTime() - Date.now()) / 1000)), "+30 seconds")}>
                   +30s
                 </button>
               </>
             ) : job.mode === "SEMI_AUTO" ? (
-              <button className="btn" disabled={pending} onClick={() => start(() => restartCountdown(job.id, 90, bubbles))}>
+              <button className="btn" disabled={pending} onClick={() => act(() => restartCountdown(job.id, 90, bubbles), "Countdown restarted: sends in 90s unless you stop it")}>
                 Restart 90s countdown
               </button>
             ) : null}
-            <button className="btn btn-ghost" disabled={pending} onClick={() => start(() => skipJob(job.id))}>
+            <button className="btn btn-ghost" disabled={pending} onClick={() => act(() => skipJob(job.id), "Skipped. Nothing will be sent.")}>
               Skip
             </button>
           </div>
@@ -220,7 +232,8 @@ export function Composer({ contactId, rooms }: { contactId: string; rooms: { id:
   const [room, setRoom] = useState(rooms[0]?.id ?? "");
   const [steer, setSteer] = useState("");
   const [pending, start] = useTransition();
-  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"send" | "suggest" | null>(null);
+  const toast = useToast();
   if (!rooms.length) return null;
   return (
     <div className="card space-y-2">
@@ -245,12 +258,13 @@ export function Composer({ contactId, rooms }: { contactId: string; rooms: { id:
           disabled={pending || !text.trim()}
           onClick={() =>
             start(async () => {
-              await sendManual(contactId, room, text);
-              setText("");
+              setBusy("send");
+              if (await runAction(() => sendManual(contactId, room, text), toast, "Sent. Automation is paused for this contact for a while (takeover).")) setText("");
+              setBusy(null);
             })
           }
         >
-          Send
+          {busy === "send" ? <Spinner /> : null} Send
         </button>
       </div>
       <div className="flex gap-2">
@@ -265,20 +279,15 @@ export function Composer({ contactId, rooms }: { contactId: string; rooms: { id:
           disabled={pending}
           onClick={() =>
             start(async () => {
-              setErr(null);
-              try {
-                await requestSuggestion(contactId, steer);
-                setSteer("");
-              } catch (e) {
-                setErr(e instanceof Error ? e.message : String(e));
-              }
+              setBusy("suggest");
+              if (await runAction(() => requestSuggestion(contactId, steer), toast, "Asking Claude… the suggestion appears above in about 10–20 seconds.")) setSteer("");
+              setBusy(null);
             })
           }
         >
-          ✨ Suggest now
+          {busy === "suggest" ? <Spinner /> : "✨"} Suggest now
         </button>
       </div>
-      {err && <p className="text-xs text-rose-400">{err}</p>}
     </div>
   );
 }
@@ -288,23 +297,29 @@ export function ActionButton({
   children,
   className = "btn",
   confirm: confirmText,
+  success,
 }: {
   action: () => Promise<unknown>;
   children: React.ReactNode;
   className?: string;
   confirm?: string;
+  /** Toast shown when the action succeeds. */
+  success?: string;
 }) {
   const [pending, start] = useTransition();
+  const toast = useToast();
   return (
     <button
       className={className}
       disabled={pending}
+      aria-busy={pending}
       onClick={() => {
         if (confirmText && !window.confirm(confirmText)) return;
-        start(async () => void (await action()));
+        start(async () => void (await runAction(action, toast, success)));
       }}
     >
-      {pending ? "…" : children}
+      {pending && <Spinner />}
+      {children}
     </button>
   );
 }
@@ -315,7 +330,11 @@ export function RefreshStrategyButton({ contactId, queued }: { contactId: string
       <span className="h-2 w-2 animate-pulse rounded-full bg-violet-400" /> Opus is thinking…
     </span>
   ) : (
-    <ActionButton action={() => requestStrategy(contactId)} className="btn btn-primary">
+    <ActionButton
+      action={() => requestStrategy(contactId)}
+      className="btn btn-primary"
+      success="Strategy refresh queued. Opus usually takes 30–90 seconds."
+    >
       ↻ Refresh strategy (Opus)
     </ActionButton>
   );
@@ -323,7 +342,7 @@ export function RefreshStrategyButton({ contactId, queued }: { contactId: string
 
 export function ClearTakeoverButton({ contactId }: { contactId: string }) {
   return (
-    <ActionButton action={() => clearTakeover(contactId)} className="btn">
+    <ActionButton action={() => clearTakeover(contactId)} className="btn" success="Takeover ended. Automation can reply to this contact again.">
       End takeover now
     </ActionButton>
   );

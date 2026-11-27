@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { linkRoom, setRoomIgnored } from "@/app/actions";
 import { ActionButton, AutoRefresh } from "@/components/client";
+import { ActionForm, SubmitButton } from "@/components/feedback";
 import { PlatformBadge, relTime } from "@/components/ui";
 
 export default async function UnlinkedPage() {
@@ -39,12 +40,12 @@ export default async function UnlinkedPage() {
                 {r._count.messages} msgs · {relTime(r.lastMessageAt)}
               </span>
             </div>
-            <ActionButton action={setRoomIgnored.bind(null, r.id, true)} className="btn btn-ghost text-xs">
+            <ActionButton action={setRoomIgnored.bind(null, r.id, true)} className="btn btn-ghost text-xs" success="Ignored. Moved to the hidden list below.">
               Ignore
             </ActionButton>
           </div>
           {r.lastPreview && <p className="truncate text-sm text-zinc-400">“{r.lastPreview}”</p>}
-          <form action={linkRoom.bind(null, r.id)} className="flex flex-wrap gap-2">
+          <ActionForm action={linkRoom.bind(null, r.id)} success="Linked" className="flex flex-wrap gap-2">
             <select name="contactId" className="input w-auto min-w-40" defaultValue="">
               <option value="">New contact →</option>
               {contacts.map((c) => (
@@ -54,8 +55,8 @@ export default async function UnlinkedPage() {
               ))}
             </select>
             <input name="newName" className="input flex-1" defaultValue={r.displayName} placeholder="Name for a new contact" />
-            <button className="btn btn-primary">Link</button>
-          </form>
+            <SubmitButton pendingText="Linking…" doneText={null}>Link</SubmitButton>
+          </ActionForm>
         </div>
       ))}
       {ignored.length > 0 && (
@@ -67,7 +68,7 @@ export default async function UnlinkedPage() {
                 <span>
                   {r.platform && <PlatformBadge platform={r.platform} />} {r.displayName}
                 </span>
-                <ActionButton action={setRoomIgnored.bind(null, r.id, false)} className="btn text-xs">
+                <ActionButton action={setRoomIgnored.bind(null, r.id, false)} className="btn text-xs" success="Restored to Unlinked">
                   Restore
                 </ActionButton>
               </div>
