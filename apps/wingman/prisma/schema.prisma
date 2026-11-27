@@ -1,0 +1,298 @@
+// Wingman OS data model. Platform-agnostic: every message / room carries a
+// `Platform`, so a live KakaoTalk connector later is a new code path, not a
+// schema rewrite.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-arm64-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Platform {
+  instagram
+  discord
+  kakaotalk
+}
+
+enum AutomationMode {
+  OFF
+  COPILOT
+  SEMI_AUTO
+  FULL_AUTO
+}
+
+enum RelationshipGoal {
+  SERIOUS
+  CLOSER
+  CASUAL
+  FRIEND
+}
+
+enum Momentum {
+  COLD
+  WARMING
+  HOT
+  STALLED
+}
+
+enum SpeechLevel {
+  JONDAETMAL
+  BANJONDAE
+  BANMAL
+}
+
+enum Direction {
+  IN
+  OUT
+}
+
+enum MessageOrigin {
+  CONTACT // she sent it
+  NATIVE_APP // I sent it myself from the IG / Discord app (or Element)
+  WINGMAN_AUTO // Full-Auto / Semi-Auto countdown sent it
+  WINGMAN_APPROVED // I approved a suggestion (dashboard or Telegram)
+  WINGMAN_DASHBOARD // I typed it in the dashboard composer
+  IMPORT // historical import (KakaoTalk .txt)
+}
+
+enum RoomKind {
+  UNKNOWN
+  DM
+  GROUP
+  MANAGEMENT
+}
+
+enum JobStatus {
+  DEBOUNCING // waiting for her to finish typing
+  GENERATING // Claude call in flight
+  AWAITING_APPROVAL // copilot suggestion / semi-auto countdown
+  SCHEDULED // will be sent at sendAt
+  SENDING
+  SENT
+  CANCELLED
+  SKIPPED
+  FAILED
+}
+
+enum JobOrigin {
+  AUTO // created by an inbound message
+  APPROVED // I picked / edited a suggestion
+  DASHBOARD // free-form compose from the dashboard
+  REQUESTED // "suggest now" button / Telegram /read
+}
+
+enum MemorySource {
+  AUTO
+  MANUAL
+}
+
+// Singleton row (id = 1).
+model AppSettings {
+  id                      Int      @id @default(1)
+  automationActive        Boolean  @default(false) // global kill switch; starts PAUSED
+  instagramAutoReply      Boolean  @default(true)
+  discordAutoReply        Boolean  @default(true)
+  takeoverCooldownMin     Int      @default(45)
+  debounceMinSec          Int      @default(15)
+  debounceMaxSec          Int      @default(30)
+  replyDelayMinSec        Int      @default(45)
+  replyDelayMaxSec        Int      @default(240)
+  semiAutoCountdownSec    Int      @default(90)
+  quietHoursEnabled       Boolean  @default(true)
+  quietStart              String   @default("01:30") // HH:mm KST
+  quietEnd                String   @default("09:00")
+  quietMode               String   @default("delay") // "delay" | "pause"
+  monthlyCapUsd           Float    @default(30)
+  usdKrwRate              Float    @default(1400)
+  readOnly                Boolean  @default(false)
+  readOnlyReason          String?
+  replyEffort             String   @default("low") // low | medium
+  strategyEffort          String   @default("medium")
+  nightlyHourKst          Int      @default(4)
+  lastNightlyRunDate      String? // YYYY-MM-DD (KST)
+  telegramCopilotAlerts   Boolean  @default(true)
+  telegramTakeoverAlerts  Boolean  @default(false)
+  historyMessagesForReply Int      @default(60)
+  strategyCharBudget      Int      @default(120000)
+  updatedAt               DateTime @updatedAt
+}
+
+// Singleton row (id = 1). Injected into every cached system prompt.
+model MyProfile {
+  id                  Int      @id @default(1)
+  name                String   @default("")
+  nickname            String   @default("")
+  age                 Int?
+  heightCm            Int?
+  mbti                String   @default("")
+  city                String   @default("Seoul")
+  neighborhood        String   @default("")
+  job                 String   @default("")
+  languages           String   @default("Korean, English")
+  hobbies             String   @default("")
+  favoriteFoods       String   @default("")
+  favoriteCafes       String   @default("")
+  favoriteGames       String   @default("")
+  weeklySchedule      String   @default("")
+  datingGoals         String   @default("")
+  strengths           String   @default("")
+  blindSpots          String   @default("")
+  voiceSamples        String   @default("")
+  laughStyle          String   @default("ㅋㅋ")
+  tildeUsage          String   @default("sometimes")
+  emojiUsage          String   @default("rarely")
+  typicalBubbleLength String   @default("short (3-15 chars), often 2 bubbles")
+  antiSlopRules       String   @default("")
+  extraNotes          String   @default("")
+  updatedAt           DateTime @updatedAt
+}
+
+model Contact {
+  id                  String           @id @default(cuid())
+  name                String
+  relationshipGoal    RelationshipGoal @default(CLOSER)
+  momentum            Momentum         @default(WARMING)
+  speechLevel         SpeechLevel      @default(BANMAL)
+  automationMode      AutomationMode   @default(COPILOT)
+  takeoverUntil       DateTime?
+  notes               String           @default("")
+  dossier             String           @default("")
+  strategy            Json?
+  strategyUpdatedAt   DateTime?
+  strategyRequestedAt DateTime?
+  strategyError       String?
+  dossierThroughTs    DateTime? // messages up to here are folded into the dossier
+  lastInboundAt       DateTime?
+  lastOutboundAt      DateTime?
+  archived            Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  rooms    MatrixRoom[]
+  messages Message[]
+  memories MemoryItem[]
+  jobs     ReplyJob[]
+  usage    UsageLog[]
+}
+
+model MatrixRoom {
+  id            String    @id // Matrix room id
+  platform      Platform?
+  kind          RoomKind  @default(UNKNOWN)
+  displayName   String    @default("")
+  remoteUserId  String? // ghost mxid of the other person
+  contactId     String?
+  contact       Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  ignored       Boolean   @default(false)
+  lastMessageAt DateTime?
+  lastPreview   String    @default("")
+  backfilled    Boolean   @default(false)
+  notifiedNew   Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  messages      Message[]
+
+  @@index([contactId])
+}
+
+model Message {
+  id         String        @id @default(cuid())
+  eventId    String        @unique // Matrix event id, or "kakao:<hash>" for imports
+  roomId     String?
+  room       MatrixRoom?   @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  contactId  String?
+  contact    Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  platform   Platform
+  direction  Direction
+  origin     MessageOrigin
+  senderName String        @default("")
+  body       String
+  kind       String        @default("text") // text | image | video | audio | file | sticker | story_reply | reel_share | link
+  ts         DateTime
+  edited     Boolean       @default(false)
+  deleted    Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+
+  @@index([contactId, ts])
+  @@index([roomId, ts])
+}
+
+model MemoryItem {
+  id        String       @id @default(cuid())
+  contactId String
+  contact   Contact      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  category  String // food | pet | schedule | people | inside_joke | preference | life | boundary | other
+  content   String
+  source    MemorySource @default(AUTO)
+  createdAt DateTime     @default(now())
+
+  @@index([contactId])
+}
+
+model ReplyJob {
+  id                 String         @id @default(cuid())
+  contactId          String
+  contact            Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  roomId             String
+  platform           Platform
+  mode               AutomationMode // mode in effect when the job was resolved
+  origin             JobOrigin      @default(AUTO)
+  status             JobStatus
+  runAt              DateTime? // debounce deadline
+  sendAt             DateTime? // when SCHEDULED / countdown expiry
+  countdownActive    Boolean        @default(false)
+  subtext            Json?
+  options            Json? // [{label, bubbles[], why}]
+  recommended        Int?
+  needsHuman         Boolean        @default(false)
+  needsHumanReason   String?
+  finalBubbles       Json? // string[]
+  cancelReason       String?
+  error              String?
+  notifyTelegram     Boolean        @default(false) // force a Telegram card (e.g. /read)
+  steer              String? // optional instruction for this generation
+  telegramMessageId  Int?
+  telegramEditPrompt Int?
+  sentEventIds       Json?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([status, runAt])
+  @@index([status, sendAt])
+  @@index([contactId, status])
+}
+
+model UsageLog {
+  id                  String   @id @default(cuid())
+  createdAt           DateTime @default(now())
+  model               String
+  purpose             String // reply | strategy | nightly | read
+  contactId           String?
+  contact             Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  inputTokens         Int
+  outputTokens        Int
+  cacheCreationTokens Int
+  cacheReadTokens     Int
+  costUsd             Float
+  stopReason          String?
+
+  @@index([createdAt])
+}
+
+// Singleton row (id = 1): Matrix session + worker heartbeat.
+model WorkerState {
+  id             Int       @id @default(1)
+  accessToken    String?
+  deviceId       String?
+  userId         String?
+  nextBatch      String?
+  heartbeatAt    DateTime?
+  matrixOk       Boolean   @default(false)
+  lastError      String?
+  telegramOffset Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+}

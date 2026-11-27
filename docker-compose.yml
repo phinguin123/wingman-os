@@ -1,0 +1,208 @@
+# Wingman OS: single-host stack for an Oracle Cloud Ampere (linux/arm64) server.
+#
+# First run:  ./scripts/setup.sh   (generates .env + every Matrix/bridge config)
+# Afterwards: docker compose up -d --build
+#
+# Nothing here is published on a public interface except Caddy (80/443, only when
+# COMPOSE_PROFILES=caddy). Everything else binds to 127.0.0.1 or stays on the
+# internal docker network.
+
+name: wingman
+
+x-arm64: &arm64
+  platform: linux/arm64
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-wingman-env: &wingman-env
+  NODE_ENV: production
+  TZ: Asia/Seoul
+  DATABASE_URL: postgresql://${POSTGRES_USER:-wingman}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/wingman?schema=public
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  MATRIX_HOMESERVER_URL: http://synapse:8008
+  MATRIX_SERVER_NAME: ${MATRIX_SERVER_NAME:-wingman.local}
+  MATRIX_ADMIN_USER: ${MATRIX_ADMIN_USER:-admin}
+  MATRIX_ADMIN_PASSWORD: ${MATRIX_ADMIN_PASSWORD:-}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
+  DASHBOARD_PIN: ${DASHBOARD_PIN:-}
+  SESSION_SECRET: ${SESSION_SECRET:-}
+  PUBLIC_DASHBOARD_URL: ${PUBLIC_DASHBOARD_URL:-}
+  COOKIE_SECURE: ${COOKIE_SECURE:-0}
+  INITIAL_MONTHLY_CAP_USD: ${INITIAL_MONTHLY_CAP_USD:-30}
+  INITIAL_USD_KRW_RATE: ${INITIAL_USD_KRW_RATE:-1400}
+
+services:
+  postgres:
+    <<: *arm64
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-wingman}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: postgres
+      # keep the DB in UTC: Prisma stores UTC timestamps; the app converts to KST itself
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  synapse:
+    <<: *arm64
+    image: matrixdotorg/synapse:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+      TZ: Asia/Seoul
+    volumes:
+      - ./data/synapse:/data
+    ports:
+      # Localhost only: reach it through an SSH tunnel for the one-time bridge login.
+      - "127.0.0.1:${SYNAPSE_PORT:-8008}:8008"
+    healthcheck:
+      test: ["CMD", "curl", "-fSs", "http://localhost:8008/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mautrix-instagram:
+    <<: *arm64
+    # Instagram moved to the `ig-` tag prefix of the Meta megabridge after v26.07.
+    image: dock.mau.dev/mautrix/meta:ig-latest
+    depends_on:
+      synapse:
+        condition: service_healthy
+    volumes:
+      - ./data/bridges/instagram:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:29330/_matrix/mau/live || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  mautrix-discord:
+    <<: *arm64
+    image: dock.mau.dev/mautrix/discord:latest
+    depends_on:
+      synapse:
+        condition: service_healthy
+    volumes:
+      - ./data/bridges/discord:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:29334/_matrix/mau/live || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # One-shot: applies Prisma migrations before the app and worker start.
+  wingman-migrate:
+    <<: *arm64
+    restart: "no"
+    build:
+      context: ./apps/wingman
+      target: worker
+      platforms: ["linux/arm64"]
+    image: wingman-worker:local
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      <<: *wingman-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  wingman-app:
+    <<: *arm64
+    build:
+      context: ./apps/wingman
+      target: app
+      platforms: ["linux/arm64"]
+    image: wingman-app:local
+    environment:
+      <<: *wingman-env
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    depends_on:
+      wingman-migrate:
+        condition: service_completed_successfully
+    ports:
+      # Default: localhost only (SSH tunnel / Tailscale serve). Set APP_BIND=0.0.0.0
+      # or a Tailscale IP in .env to expose it elsewhere. Caddy reaches it internally.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  wingman-worker:
+    <<: *arm64
+    image: wingman-worker:local
+    build:
+      context: ./apps/wingman
+      target: worker
+      platforms: ["linux/arm64"]
+    environment:
+      <<: *wingman-env
+    depends_on:
+      wingman-migrate:
+        condition: service_completed_successfully
+      synapse:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/worker-heartbeat 2>/dev/null || echo 0) )) -lt 120"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # Element Web: only needed once to run `login` in the bridge bot DMs.
+  element:
+    <<: *arm64
+    image: vectorim/element-web:latest
+    environment:
+      ELEMENT_WEB_PORT: "80"
+    volumes:
+      - ./data/element/config.json:/app/config.json:ro
+    ports:
+      - "127.0.0.1:${ELEMENT_PORT:-8088}:80"
+
+  caddy:
+    <<: *arm64
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    depends_on:
+      wingman-app:
+        condition: service_started
+    environment:
+      WINGMAN_DOMAIN: ${WINGMAN_DOMAIN:-localhost}
+      CADDY_BASIC_AUTH_USER: ${CADDY_BASIC_AUTH_USER:-wingman}
+      CADDY_BASIC_AUTH_HASH: ${CADDY_BASIC_AUTH_HASH:-}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

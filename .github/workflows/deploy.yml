@@ -1,0 +1,83 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, build, compose config
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/wingman
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/wingman/package-lock.json
+      - run: npm ci --no-audit
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: docker compose config
+        working-directory: .
+        run: docker compose config --quiet
+
+  deploy:
+    name: Deploy to Oracle ARM server
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+          HOST: ${{ secrets.ORACLE_HOST }}
+          PORT: ${{ secrets.ORACLE_SSH_PORT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::ORACLE_KNOWN_HOSTS not set, trusting the host key on first use"
+            ssh-keyscan -p "${PORT:-22}" -H "$HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Pull & rebuild on the server
+        env:
+          HOST: ${{ secrets.ORACLE_HOST }}
+          USER: ${{ secrets.ORACLE_USER }}
+          PORT: ${{ secrets.ORACLE_SSH_PORT }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -p "${PORT:-22}" -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$USER@$HOST" "DEPLOY_PATH='${DEPLOY_PATH:-~/wingman-os}' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd "$(eval echo "$DEPLOY_PATH")"
+          test -f .env || { echo ".env missing on the server: run ./scripts/setup.sh once first"; exit 1; }
+          git fetch --prune origin main
+          git reset --hard origin/main
+          docker compose pull --ignore-buildable --quiet
+          docker compose up -d --build --remove-orphans
+          docker image prune -f >/dev/null
+          sleep 20
+          docker compose ps
+          docker compose ps --format '{{.Service}} {{.Health}}' | grep -E 'unhealthy' && { docker compose logs --tail=80 wingman-worker wingman-app; exit 1; } || true
+          REMOTE

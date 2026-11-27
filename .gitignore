@@ -1,0 +1,39 @@
+# ---- secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# ---- generated Matrix / bridge state (configs hold tokens + DB passwords)
+data/
+**/registration.yaml
+**/*-registration.yaml
+**/doublepuppet.yaml
+**/homeserver.yaml
+**/*.signing.key
+**/*.log.config
+**/media_store/
+
+# ---- database volumes / dumps
+pgdata/
+*.sql.gz
+*.dump
+backups/
+
+# ---- node / next
+node_modules/
+.next/
+dist/
+out/
+*.tsbuildinfo
+npm-debug.log*
+.npm/
+
+# ---- editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

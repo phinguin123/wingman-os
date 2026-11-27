@@ -1,0 +1,32 @@
+{
+  "name": "wingman",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wingman OS: dashboard + Matrix worker",
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build && npm run build:worker",
+    "build:worker": "esbuild src/worker/index.ts --bundle --platform=node --target=node22 --format=cjs --packages=external --sourcemap --outfile=dist/worker.cjs",
+    "start": "next start",
+    "worker": "node --enable-source-maps dist/worker.cjs",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@prisma/client": "6.19.3",
+    "next": "15.5.29",
+    "prisma": "6.19.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0"
+  }
+}

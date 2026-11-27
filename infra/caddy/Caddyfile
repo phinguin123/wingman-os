@@ -1,0 +1,33 @@
+# Automatic HTTPS for the Wingman dashboard.
+# Requires: a DNS A record for $WINGMAN_DOMAIN -> your Oracle public IP, and ports 80/443 open.
+# Two layers of auth: Caddy basic auth (here) + the dashboard PIN (in the app).
+
+{$WINGMAN_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Unauthenticated liveness probe (returns no data).
+	handle /api/health {
+		reverse_proxy wingman-app:3000
+	}
+
+	handle {
+		basic_auth {
+			{$CADDY_BASIC_AUTH_USER} {$CADDY_BASIC_AUTH_HASH}
+		}
+		reverse_proxy wingman-app:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
