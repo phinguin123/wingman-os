@@ -53,7 +53,10 @@ function bodyOf(ev: MatrixEvent, kind: string): string {
 }
 
 export class Ingestor {
-  private cache = new Map<string, MatrixRoom>();
+  /** Room rows are cached briefly: the dashboard links / unlinks / ignores rooms in the DB, so a
+   *  stale copy would keep filing a newly linked chat's messages under "no contact". */
+  private cache = new Map<string, { room: MatrixRoom; at: number }>();
+  private static readonly CACHE_MS = 5_000;
   private dirty = new Set<string>();
 
   constructor(
@@ -90,7 +93,7 @@ export class Ingestor {
 
   async ensureRoom(roomId: string): Promise<MatrixRoom> {
     const cached = this.cache.get(roomId);
-    if (cached && !this.dirty.has(roomId)) return cached;
+    if (cached && !this.dirty.has(roomId) && Date.now() - cached.at < Ingestor.CACHE_MS) return cached.room;
     let room = await prisma.matrixRoom.findUnique({ where: { id: roomId } });
     const needsClassify = !room || room.kind === "UNKNOWN" || (this.dirty.has(roomId) && !room.contactId);
     if (needsClassify) {
@@ -107,12 +110,16 @@ export class Ingestor {
       }
     }
     this.dirty.delete(roomId);
-    this.cache.set(roomId, room!);
+    this.remember(room!);
     return room!;
   }
 
   invalidate(roomId: string) {
     this.cache.delete(roomId);
+  }
+
+  private remember(room: MatrixRoom) {
+    this.cache.set(room.id, { room, at: Date.now() });
   }
 
   /** Process one timeline event. `live` = came from an incremental sync (not initial / backfill). */
@@ -193,7 +200,7 @@ export class Ingestor {
         where: { id: roomId },
         data: { lastMessageAt: ts, lastPreview: preview.slice(0, 140) },
       });
-      this.cache.set(roomId, updated);
+      this.remember(updated);
     }
     if (room.contactId) {
       await prisma.contact.update({
@@ -207,7 +214,7 @@ export class Ingestor {
     if (!room.contactId) {
       if (direction === "IN" && !room.notifiedNew) {
         const r = await prisma.matrixRoom.update({ where: { id: roomId }, data: { notifiedNew: true } });
-        this.cache.set(roomId, r);
+        this.remember(r);
         await this.hooks.onNewUnlinkedRoom(r);
       }
       return;
@@ -235,7 +242,7 @@ export class Ingestor {
       token = res.end;
     }
     const r = await prisma.matrixRoom.update({ where: { id: roomId }, data: { backfilled: true } });
-    this.cache.set(roomId, r);
+    this.remember(r);
     if (n) log.info("backfilled room", { roomId, events: n });
     return n;
   }
