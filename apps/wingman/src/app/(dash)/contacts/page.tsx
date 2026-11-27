@@ -4,10 +4,17 @@ import { createContact, setArchived } from "@/app/actions";
 import { ActionButton } from "@/components/client";
 import { ActionForm, SubmitButton } from "@/components/feedback";
 import { ContactSidebar } from "@/components/ui";
+import { ModeSwitcher } from "@/components/ModeSwitcher";
+import { getSettings } from "@/lib/settings";
 import { GOAL_LABEL } from "@/lib/labels";
 
 export default async function ContactsPage() {
-  const archived = await prisma.contact.findMany({ where: { archived: true }, orderBy: { updatedAt: "desc" } });
+  const [archived, active, settings] = await Promise.all([
+    prisma.contact.findMany({ where: { archived: true }, orderBy: { updatedAt: "desc" } }),
+    prisma.contact.findMany({ where: { archived: false }, orderBy: { name: "asc" } }),
+    getSettings(),
+  ]);
+  const automationOn = settings.automationActive && !settings.readOnly;
   return (
     <div className="grid gap-6 md:grid-cols-[320px_1fr]">
       <ContactSidebar />
@@ -18,6 +25,27 @@ export default async function ContactsPage() {
             Add contact
           </SubmitButton>
         </ActionForm>
+        {active.length > 0 && (
+          <div className="card space-y-3">
+            <div>
+              <div className="font-semibold">Who can Wingman reply to?</div>
+              <p className="text-xs text-zinc-500">
+                Automation is {automationOn ? <b className="text-emerald-300">ACTIVE</b> : <b className="text-rose-300">PAUSED</b>}
+                {automationOn
+                  ? ". Semi-Auto and Full-Auto contacts can be sent to without you."
+                  : ", so nobody gets an automatic message, whatever their mode. Copilot never sends without your click."}
+              </p>
+            </div>
+            {active.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3">
+                <Link href={`/contacts/${c.id}`} className="font-medium hover:text-violet-300">
+                  {c.name}
+                </Link>
+                <ModeSwitcher key={c.automationMode} contactId={c.id} name={c.name} mode={c.automationMode} automationActive={automationOn} size="sm" showHint={false} />
+              </div>
+            ))}
+          </div>
+        )}
         <div className="card text-sm text-zinc-400">
           <p>
             Contacts are people, not chats. Link an Instagram room and a Discord room to the same contact to merge both into one

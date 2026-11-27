@@ -17,6 +17,7 @@ import {
   RefreshStrategyButton,
 } from "@/components/client";
 import { ImportForm } from "@/components/ImportForm";
+import { ModeSwitcher } from "@/components/ModeSwitcher";
 import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 import { ContactBadges, ContactSidebar, PlatformBadge, roomLabel, TakeoverBadge, toJobView } from "@/components/ui";
 
@@ -81,10 +82,16 @@ export default async function ContactPage({
               </span>
             </div>
           </div>
-          <div className="text-right text-xs text-zinc-500">
-            <div>{MODE_LABEL[contact.automationMode]}</div>
+          <div className="space-y-1 text-xs sm:text-right">
+            <ModeSwitcher
+              key={contact.automationMode}
+              contactId={contact.id}
+              name={contact.name}
+              mode={contact.automationMode}
+              automationActive={settings.automationActive && !settings.readOnly}
+            />
             {gates.blockers.length > 0 && contact.automationMode !== "OFF" && contact.automationMode !== "COPILOT" && (
-              <div className="text-amber-300">acting as Copilot: {gates.blockers.map((b) => BLOCKER_LABEL[b]).join(", ")}</div>
+              <div className="text-amber-300">Acting as Copilot right now: {gates.blockers.map((b) => BLOCKER_LABEL[b]).join(", ")}</div>
             )}
           </div>
         </div>
@@ -367,7 +374,7 @@ function SettingsTab({
           <label className="label">Name</label>
           <input name="name" defaultValue={contact.name} className="input" />
         </div>
-        <Select name="automationMode" label="Automation mode" value={contact.automationMode} options={MODE_LABEL} />
+        <Select key={contact.automationMode} name="automationMode" label="Automation mode" value={contact.automationMode} options={MODE_LABEL} />
         <Select name="relationshipGoal" label="Relationship goal" value={contact.relationshipGoal} options={GOAL_LABEL} />
         <Select name="momentum" label="Momentum (Opus updates this nightly)" value={contact.momentum} options={MOMENTUM_LABEL} />
         <Select name="speechLevel" label="Speech level" value={contact.speechLevel} options={SPEECH_LABEL} />

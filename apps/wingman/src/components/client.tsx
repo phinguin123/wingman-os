@@ -44,7 +44,7 @@ export function KillSwitch({ active, readOnly }: { active: boolean; readOnly: bo
         })
       }
       disabled={pending}
-      title={readOnly ? "Read-only: monthly spend cap reached" : "Global kill switch"}
+      title={readOnly ? "Read-only: monthly spend cap reached" : "Master switch. Each contact's own mode (Off / Copilot / Semi / Full) decides what happens; Copilot never sends without your click."}
       className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold tracking-wide ring-1 transition ${
         on
           ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40 hover:bg-emerald-500/25"

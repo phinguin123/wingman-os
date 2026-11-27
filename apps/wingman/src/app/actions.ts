@@ -154,23 +154,31 @@ export async function updateContact(id: string, form: FormData) {
       notes: String(form.get("notes") ?? ""),
     },
   });
-  if (mode === "OFF" || mode === "COPILOT") {
-    await prisma.replyJob.updateMany({
-      where: { contactId: id, origin: "AUTO", status: "SCHEDULED" },
-      data: { status: "AWAITING_APPROVAL", countdownActive: false, cancelReason: "mode changed" },
-    });
-    await prisma.replyJob.updateMany({
-      where: { contactId: id, countdownActive: true },
-      data: { countdownActive: false, cancelReason: "mode changed" },
-    });
-  }
+  if (mode) await stopAutoSendsIfManual(id, mode);
   revalidatePath(`/contacts/${id}`);
   revalidatePath("/", "layout");
 }
 
+/** Switching to Off / Copilot must stop anything already counting down or scheduled. */
+async function stopAutoSendsIfManual(id: string, mode: AutomationMode) {
+  if (mode !== "OFF" && mode !== "COPILOT") return;
+  await prisma.replyJob.updateMany({
+    where: { contactId: id, origin: "AUTO", status: "SCHEDULED" },
+    data: { status: "AWAITING_APPROVAL", countdownActive: false, cancelReason: "mode changed" },
+  });
+  await prisma.replyJob.updateMany({
+    where: { contactId: id, countdownActive: true },
+    data: { countdownActive: false, cancelReason: "mode changed" },
+  });
+}
+
+const MODES: AutomationMode[] = ["OFF", "COPILOT", "SEMI_AUTO", "FULL_AUTO"];
+
 export async function setContactMode(id: string, mode: AutomationMode) {
   await requireAuth();
+  if (!MODES.includes(mode)) return { error: "Unknown mode" };
   await prisma.contact.update({ where: { id }, data: { automationMode: mode } });
+  await stopAutoSendsIfManual(id, mode);
   revalidatePath("/", "layout");
 }
 
