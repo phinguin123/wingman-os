@@ -289,13 +289,12 @@ bridge_setup() { # bridge_setup NAME IMAGE SERVICE PORT DBNAME
       .encryption.default = false |
       .encryption.require = false |
       .backfill.enabled = true |
-      .backfill.max_initial_messages = 100 |
-      .backfill.max_catchup_messages = 500 |
-      .backfill.queue.enabled = true |
-      .backfill.queue.batch_size = 100 |
-      .backfill.queue.batch_delay = 20 |
-      .backfill.queue.max_batches = -1
+      .backfill.max_initial_messages = 2000 |
+      .backfill.max_catchup_messages = 1000 |
+      .backfill.queue.enabled = false
     " "$dburi"
+    # Note: backward backfill (the queue) needs a homeserver with batch sending, which Synapse lacks,
+    # so history is only fetched when a chat is first bridged, up to max_initial_messages.
   else
     # legacy config (mautrix-discord)
     yq_in "$image" "$name" "
