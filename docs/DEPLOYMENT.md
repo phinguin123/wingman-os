@@ -209,6 +209,12 @@ ssh -L 8088:localhost:8088 -L 8008:localhost:8008 -L 3000:localhost:3000 ubuntu@
 4. Within a minute or two your DMs appear in Element as rooms, and in the dashboard under **Unlinked**.
    Instagram backfills recent chats. Discord DM rooms appear as soon as a DM has new activity.
 
+**A second Instagram account:** send `login` to `@instagrambot:wingman.local` again. Take its cookies from a
+**private/incognito window** logged in to the second account, then close that window **without logging out**.
+Logging out of instagram.com ends that session and disconnects the bridge. Both accounts stay connected.
+Every chat is tagged with its account (`IG @username`) in the dashboard, Settings → Platforms lists the
+connected accounts, and replies always go out from the account the chat belongs to.
+
 **Check double puppeting:** send a message to someone from your **phone's** Instagram app. In Element it
 should appear as sent **by you** (`admin`), not by an `instagram_…` user. In the dashboard that message is
 tagged `you · app`, and if the contact is linked, a **Manual Takeover Active** badge appears.
