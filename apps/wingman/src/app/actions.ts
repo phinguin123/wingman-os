@@ -183,7 +183,6 @@ export async function setContactProfile(contactId: string, profileId: number | n
     data: { status: "CANCELLED", cancelReason: "profile changed", countdownActive: false },
   });
   revalidatePath("/", "layout");
-  return { ok: true };
 }
 
 // ---------------------------------------------------------------- contacts
