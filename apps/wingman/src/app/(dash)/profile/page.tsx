@@ -1,5 +1,7 @@
-import { getProfile } from "@/lib/settings";
-import { saveProfile } from "@/app/actions";
+import Link from "next/link";
+import { getProfile, listProfiles } from "@/lib/settings";
+import { createProfile, deleteProfile, saveProfile, setDefaultProfile } from "@/app/actions";
+import { ActionButton } from "@/components/client";
 import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 import { DEFAULT_ANTI_SLOP } from "@/lib/claude/prompts";
 
@@ -51,20 +53,81 @@ function Area({
   );
 }
 
-export default async function ProfilePage() {
-  const p = await getProfile();
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+  const sp = await searchParams;
+  const profiles = await listProfiles();
+  const p = await getProfile(Number(sp.id) || null);
+  const users = profiles.find((x) => x.id === p.id)?._count.contacts ?? 0;
   return (
-    <ActionForm action={saveProfile} success="Profile saved. Every new reply will use it." className="space-y-6" warnUnsaved>
-      <div className="flex items-center justify-between">
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-lg font-semibold">My Profiles</h1>
+            <p className="text-sm text-zinc-400">
+              Each profile is a version of you with its own texting style. Pick which one each contact gets on their page (&quot;Texting as&quot;).
+              Contacts without a pick use the default.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <ActionButton action={createProfile.bind(null, p.id)} className="btn btn-primary">
+              + Copy “{p.label}” as a new style
+            </ActionButton>
+            <ActionButton action={createProfile.bind(null, null)}>+ Blank profile</ActionButton>
+          </div>
+        </div>
+        <div role="tablist" aria-label="Profiles" className="flex flex-wrap gap-2">
+          {profiles.map((x) => (
+            <Link
+              key={x.id}
+              role="tab"
+              aria-selected={x.id === p.id}
+              href={`/profile?id=${x.id}`}
+              className={`rounded-lg border px-3 py-1.5 text-sm ${
+                x.id === p.id ? "border-violet-500 bg-violet-600/20 text-white" : "border-zinc-700 text-zinc-400 hover:text-zinc-100"
+              }`}
+            >
+              {x.label}
+              {x.isDefault && <span className="ml-1 text-[10px] uppercase text-emerald-300">default</span>}
+              <span className="ml-1 text-xs text-zinc-500">· {x.isDefault ? "everyone else" : `${x._count.contacts} contact${x._count.contacts === 1 ? "" : "s"}`}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+    <ActionForm key={p.id} action={saveProfile.bind(null, p.id)} success={`“${p.label}” saved. New replies for its contacts use it.`} className="space-y-6" warnUnsaved>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold">My Profile</h1>
-          <p className="text-sm text-zinc-400">Injected (prompt-cached) into every Claude call. The better this is, the more replies sound like you.</p>
+          <h2 className="text-lg font-semibold">Editing: {p.label}</h2>
+          <p className="text-sm text-zinc-400">
+            {p.isDefault
+              ? `Default profile: used for every contact that hasn't been given another one${users ? ` (plus ${users} picked explicitly)` : ""}.`
+              : users
+                ? `Used for ${users} contact${users === 1 ? "" : "s"}.`
+                : "Not used by any contact yet. Open a contact and choose this under “Texting as”."}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <UnsavedHint />
           <SubmitButton>Save</SubmitButton>
         </div>
       </div>
+
+      <section className="card grid gap-3 sm:grid-cols-2">
+        <h2 className="font-semibold sm:col-span-2">This profile</h2>
+        <Field name="label" label="Profile name (only you see this)" value={p.label} placeholder="Main / 차분한 버전 / 장난꾸러기" />
+        <div className="flex items-end">
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="mirrorPastMessages" defaultChecked={p.mirrorPastMessages} className="mt-1" />
+            <span>
+              Also copy how I&apos;ve actually texted each contact
+              <span className="block text-xs text-zinc-500">
+                On: your real past messages shape the voice too (best for your natural style). Off: this profile&apos;s style wins, even if you used to text them differently (best for a new style).
+              </span>
+            </span>
+          </label>
+        </div>
+      </section>
 
       <section className="card grid gap-3 sm:grid-cols-2">
         <h2 className="font-semibold sm:col-span-2">Identity & stats</h2>
@@ -135,5 +198,25 @@ export default async function ProfilePage() {
         <UnsavedHint />
       </div>
     </ActionForm>
+
+      <div className="card flex flex-wrap items-center gap-2 text-sm">
+        {p.isDefault ? (
+          <span className="text-zinc-500">This is the default profile. To delete it, make another profile the default first.</span>
+        ) : (
+          <>
+            <ActionButton action={setDefaultProfile.bind(null, p.id)} success={`“${p.label}” is now the default`}>
+              Make default
+            </ActionButton>
+            <ActionButton
+              action={deleteProfile.bind(null, p.id)}
+              className="btn btn-danger"
+              confirm={`Delete the “${p.label}” profile?${users ? ` Its ${users} contact(s) go back to the default profile.` : ""}`}
+            >
+              Delete profile
+            </ActionButton>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

@@ -89,8 +89,8 @@ export async function refreshStrategy(
   purpose: "strategy" | "nightly",
   opts: { force?: boolean } = {},
 ): Promise<number> {
-  const [settings, profile] = await Promise.all([getSettings(), getProfile()]);
-  const contact = await prisma.contact.findUniqueOrThrow({ where: { id: contactId } });
+  const [settings, contact] = await Promise.all([getSettings(), prisma.contact.findUniqueOrThrow({ where: { id: contactId } })]);
+  const profile = await getProfile(contact.profileId);
 
   const pending = await prisma.message.findMany({
     where: { contactId, ...(contact.dossierThroughTs ? { ts: { gt: contact.dossierThroughTs } } : {}) },
@@ -138,6 +138,9 @@ export async function refreshStrategy(
     const user =
       `Contact: ${fresh.name} (goal: ${fresh.relationshipGoal}, speech level: ${fresh.speechLevel}, current momentum: ${fresh.momentum})\n` +
       (fresh.notes.trim() ? `His private notes: ${fresh.notes.trim()}\n` : "") +
+      (!profile.mirrorPastMessages
+        ? `With this contact he is switching to his "${profile.label}" texting style (the My Profile above). His past messages show how he used to text; write the playbook for the profile's style, and plan a gradual, natural shift rather than a sudden change.\n`
+        : "") +
       `\n<previous_dossier>\n${fresh.dossier.trim() || "(none yet)"}\n</previous_dossier>\n` +
       `\n<previous_playbook>\n${fresh.strategy ? JSON.stringify((fresh.strategy as unknown as StrategyOutput).playbook) : "(none yet)"}\n</previous_playbook>\n` +
       `\n<memory_vault>\n${memories.map((m) => `- [${m.category}] ${m.content}${m.source === "MANUAL" ? " (pinned by him)" : ""}`).join("\n") || "(empty)"}\n</memory_vault>\n` +

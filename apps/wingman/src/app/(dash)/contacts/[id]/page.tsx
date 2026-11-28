@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Platform } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
+import { getSettings, listProfiles } from "@/lib/settings";
+import { ProfilePicker } from "@/components/ProfilePicker";
 import { BLOCKER_LABEL, evaluateGates, takeoverActive } from "@/lib/gates";
 import { GOAL_LABEL, MODE_LABEL, MOMENTUM_LABEL, SPEECH_LABEL } from "@/lib/labels";
 import { formatKst, kstDateKey } from "@/lib/time";
@@ -58,7 +59,7 @@ export default async function ContactPage({
     include: { rooms: true, memories: { orderBy: [{ category: "asc" }, { createdAt: "asc" }] } },
   });
   if (!contact) notFound();
-  const settings = await getSettings();
+  const [settings, profiles] = await Promise.all([getSettings(), listProfiles()]);
   const platforms = Array.from(new Set(contact.rooms.map((r) => r.platform).filter(Boolean))) as Platform[];
   const counts = await prisma.message.groupBy({ by: ["platform"], where: { contactId: id }, _count: true });
   const kakaoCount = counts.find((c) => c.platform === "kakaotalk")?._count ?? 0;
@@ -90,6 +91,15 @@ export default async function ContactPage({
               mode={contact.automationMode}
               automationActive={settings.automationActive && !settings.readOnly}
             />
+            <div>
+              <ProfilePicker
+                key={`p${contact.profileId}`}
+                contactId={contact.id}
+                name={contact.name}
+                value={contact.profileId}
+                profiles={profiles.map((p) => ({ id: p.id, label: p.label, isDefault: p.isDefault }))}
+              />
+            </div>
             {gates.blockers.length > 0 && contact.automationMode !== "OFF" && contact.automationMode !== "COPILOT" && (
               <div className="text-amber-300">Acting as Copilot right now: {gates.blockers.map((b) => BLOCKER_LABEL[b]).join(", ")}</div>
             )}

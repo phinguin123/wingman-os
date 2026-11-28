@@ -115,19 +115,75 @@ export async function saveSettings(form: FormData) {
   revalidatePath("/", "layout");
 }
 
-export async function saveProfile(form: FormData) {
+const PROFILE_FIELDS = [
+  "name", "nickname", "mbti", "city", "neighborhood", "job", "languages", "hobbies", "favoriteFoods",
+  "favoriteCafes", "favoriteGames", "weeklySchedule", "datingGoals", "strengths", "blindSpots",
+  "voiceSamples", "laughStyle", "tildeUsage", "emojiUsage", "typicalBubbleLength", "antiSlopRules", "extraNotes",
+] as const;
+
+export async function saveProfile(id: number, form: FormData) {
   await requireAuth();
-  const fields = [
-    "name", "nickname", "mbti", "city", "neighborhood", "job", "languages", "hobbies", "favoriteFoods",
-    "favoriteCafes", "favoriteGames", "weeklySchedule", "datingGoals", "strengths", "blindSpots",
-    "voiceSamples", "laughStyle", "tildeUsage", "emojiUsage", "typicalBubbleLength", "antiSlopRules", "extraNotes",
-  ] as const;
-  const data: Record<string, string | number | null> = {};
-  for (const f of fields) data[f] = String(form.get(f) ?? "").replace(/\r\n/g, "\n").trim();
+  const data: Record<string, string | number | boolean | null> = {};
+  for (const f of PROFILE_FIELDS) data[f] = String(form.get(f) ?? "").replace(/\r\n/g, "\n").trim();
   data.age = optInt(form, "age");
   data.heightCm = optInt(form, "heightCm");
-  await prisma.myProfile.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
-  revalidatePath("/profile");
+  data.label = s(form, "label").slice(0, 40) || "Untitled";
+  data.mirrorPastMessages = b(form, "mirrorPastMessages");
+  const r = await prisma.myProfile.updateMany({ where: { id }, data });
+  if (!r.count) return { error: "This profile was deleted. Reload the page." };
+  revalidatePath("/", "layout");
+}
+
+/** New profile: a copy of `fromId` (same facts, then change the style) or a blank one. */
+export async function createProfile(fromId: number | null) {
+  await requireAuth();
+  const count = await prisma.myProfile.count();
+  if (count >= 10) return { error: "That's 10 profiles already. Delete one first." };
+  let data: Record<string, unknown> = { label: `Style ${count + 1}`, mirrorPastMessages: false };
+  if (fromId) {
+    const src = await prisma.myProfile.findUnique({ where: { id: fromId } });
+    if (src) {
+      const { id: _id, isDefault: _d, updatedAt: _u, label, ...rest } = src;
+      data = { ...rest, label: `${label} (copy)`.slice(0, 40), mirrorPastMessages: false };
+    }
+  }
+  const p = await prisma.myProfile.create({ data: { ...data, isDefault: false } });
+  revalidatePath("/", "layout");
+  redirect(`/profile?id=${p.id}`);
+}
+
+export async function setDefaultProfile(id: number) {
+  await requireAuth();
+  await prisma.$transaction([
+    prisma.myProfile.updateMany({ where: { isDefault: true }, data: { isDefault: false } }),
+    prisma.myProfile.update({ where: { id }, data: { isDefault: true } }),
+  ]);
+  revalidatePath("/", "layout");
+}
+
+export async function deleteProfile(id: number) {
+  await requireAuth();
+  const p = await prisma.myProfile.findUnique({ where: { id } });
+  if (!p) return { error: "Already deleted" };
+  if (p.isDefault) return { error: "This is the default profile. Make another one the default first." };
+  await prisma.myProfile.delete({ where: { id } }); // its contacts fall back to the default (FK SET NULL)
+  revalidatePath("/", "layout");
+  redirect("/profile");
+}
+
+/** Which "me" Wingman writes as for this contact (null = the default profile). */
+export async function setContactProfile(contactId: string, profileId: number | null) {
+  await requireAuth();
+  if (profileId !== null && !(await prisma.myProfile.findUnique({ where: { id: profileId } })))
+    return { error: "That profile no longer exists. Reload the page." };
+  await prisma.contact.update({ where: { id: contactId }, data: { profileId } });
+  // Drafts written in the old style are stale.
+  await prisma.replyJob.updateMany({
+    where: { contactId, origin: "AUTO", status: { in: ["AWAITING_APPROVAL", "SCHEDULED"] } },
+    data: { status: "CANCELLED", cancelReason: "profile changed", countdownActive: false },
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- contacts

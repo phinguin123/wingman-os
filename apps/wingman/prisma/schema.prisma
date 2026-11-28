@@ -122,8 +122,15 @@ model AppSettings {
 }
 
 // Singleton row (id = 1). Injected into every cached system prompt.
+/// One "me". There can be several (different texting styles); each contact uses one of them,
+/// falling back to the default profile.
 model MyProfile {
-  id                  Int      @id @default(1)
+  id                  Int       @id @default(autoincrement())
+  label               String    @default("Main")
+  isDefault           Boolean   @default(false)
+  /// Also imitate how I've actually texted this contact (나(직접) lines). Off = the profile's voice wins.
+  mirrorPastMessages  Boolean   @default(true)
+  contacts            Contact[]
   name                String   @default("")
   nickname            String   @default("")
   age                 Int?
@@ -158,6 +165,8 @@ model Contact {
   momentum            Momentum         @default(WARMING)
   speechLevel         SpeechLevel      @default(BANMAL)
   automationMode      AutomationMode   @default(COPILOT)
+  profileId           Int?
+  profile             MyProfile?       @relation(fields: [profileId], references: [id], onDelete: SetNull)
   takeoverUntil       DateTime?
   notes               String           @default("")
   dossier             String           @default("")
@@ -177,6 +186,8 @@ model Contact {
   memories MemoryItem[]
   jobs     ReplyJob[]
   usage    UsageLog[]
+
+  @@index([profileId])
 }
 
 model MatrixRoom {

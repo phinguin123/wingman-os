@@ -22,9 +22,8 @@ export interface ReplyContext {
  * Cached prefix: REPLY_CORE + My Profile (breakpoint) + contact dossier/strategy (breakpoint).
  */
 export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { costUsd: number }> {
-  const [settings, profile, contact] = await Promise.all([
+  const [settings, contact] = await Promise.all([
     getSettings(),
-    getProfile(),
     prisma.contact.findUniqueOrThrow({
       where: { id: ctx.contactId },
       include: {
@@ -33,6 +32,7 @@ export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { 
       },
     }),
   ]);
+  const profile = await getProfile(contact.profileId);
 
   const recent = await prisma.message.findMany({
     where: { contactId: contact.id },
@@ -66,7 +66,12 @@ export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { 
     `Reply channel: ${CONNECTORS[ctx.platform].label} DM\n` +
     `${renderTempo(tempo, minsSinceIn)}\n` +
     (ctx.steer ? `His steer for this reply: ${ctx.steer}\n` : "") +
-    `Lines marked 나(직접) are messages he typed himself in the native app; match that voice closely.\n` +
+    (profile.mirrorPastMessages
+      ? `Lines marked 나(직접) are messages he typed himself in the native app; match that voice closely.\n`
+      : `With this contact he is deliberately using a different texting style (the "${profile.label}" profile). ` +
+        `Write in the profile's voice (its voice samples, laugh style, bubble length and rules). ` +
+        `His past messages in the transcript, including 나(직접) lines, are context only: where they differ from the profile's style, the profile wins. ` +
+        `Keep the change natural, not a sudden personality swap mid-conversation.\n`) +
     `Write the subtext read and 3 reply options for his next message.`;
 
   const effort: Effort = settings.replyEffort === "medium" ? "medium" : "low";

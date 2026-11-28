@@ -5,15 +5,18 @@ import { ActionButton } from "@/components/client";
 import { ActionForm, SubmitButton } from "@/components/feedback";
 import { ContactSidebar } from "@/components/ui";
 import { ModeSwitcher } from "@/components/ModeSwitcher";
-import { getSettings } from "@/lib/settings";
+import { getSettings, listProfiles } from "@/lib/settings";
+import { ProfilePicker } from "@/components/ProfilePicker";
 import { GOAL_LABEL } from "@/lib/labels";
 
 export default async function ContactsPage() {
-  const [archived, active, settings] = await Promise.all([
+  const [archived, active, settings, profiles] = await Promise.all([
     prisma.contact.findMany({ where: { archived: true }, orderBy: { updatedAt: "desc" } }),
     prisma.contact.findMany({ where: { archived: false }, orderBy: { name: "asc" } }),
     getSettings(),
+    listProfiles(),
   ]);
+  const profileOpts = profiles.map((p) => ({ id: p.id, label: p.label, isDefault: p.isDefault }));
   const automationOn = settings.automationActive && !settings.readOnly;
   return (
     <div className="grid gap-6 md:grid-cols-[320px_1fr]">
@@ -41,7 +44,12 @@ export default async function ContactsPage() {
                 <Link href={`/contacts/${c.id}`} className="font-medium hover:text-violet-300">
                   {c.name}
                 </Link>
-                <ModeSwitcher key={c.automationMode} contactId={c.id} name={c.name} mode={c.automationMode} automationActive={automationOn} size="sm" showHint={false} />
+                <div className="flex flex-wrap items-center gap-2">
+                  {profiles.length > 1 && (
+                    <ProfilePicker key={`p${c.profileId}`} contactId={c.id} name={c.name} value={c.profileId} profiles={profileOpts} compact />
+                  )}
+                  <ModeSwitcher key={c.automationMode} contactId={c.id} name={c.name} mode={c.automationMode} automationActive={automationOn} size="sm" showHint={false} />
+                </div>
               </div>
             ))}
           </div>
