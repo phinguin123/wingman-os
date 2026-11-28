@@ -196,6 +196,8 @@ model MatrixRoom {
   kind          RoomKind  @default(UNKNOWN)
   displayName   String    @default("")
   remoteUserId  String? // ghost mxid of the other person
+  accountId     String? // which of my logins this chat belongs to (bridge login id)
+  accountName   String    @default("") // that login's username, e.g. "phin0123"
   contactId     String?
   contact       Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
   ignored       Boolean   @default(false)
@@ -305,5 +307,7 @@ model WorkerState {
   matrixOk       Boolean   @default(false)
   lastError      String?
   telegramOffset Int       @default(0)
+  /// My logins on each bridge: [{ platform, id, name, rooms }], refreshed by the worker.
+  bridgeAccounts Json?
   updatedAt      DateTime  @updatedAt
 }

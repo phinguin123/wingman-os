@@ -13,9 +13,31 @@ export function Badge({ className, children }: { className: string; children: Re
   return <span className={`badge ${className}`}>{children}</span>;
 }
 
-export function PlatformBadge({ platform }: { platform: keyof typeof CONNECTORS }) {
+/** `account` = which of my logins (e.g. Instagram username) the chat is on. */
+export function PlatformBadge({ platform, account }: { platform: keyof typeof CONNECTORS; account?: string | null }) {
   const c = CONNECTORS[platform];
-  return <Badge className={c.color}>{c.short}</Badge>;
+  return (
+    <Badge className={c.color}>
+      {c.short}
+      {account ? <span className="font-normal opacity-80"> @{account}</span> : null}
+    </Badge>
+  );
+}
+
+export interface Channel {
+  platform: keyof typeof CONNECTORS;
+  account?: string | null;
+}
+
+/** One badge per platform + my account (an IG chat on each of two accounts gives two badges). */
+export function channelsOf(rooms: { platform: MatrixRoom["platform"]; accountName?: string | null }[]): Channel[] {
+  const seen = new Map<string, Channel>();
+  for (const r of rooms) {
+    if (!r.platform) continue;
+    const account = r.accountName || null;
+    seen.set(`${r.platform}|${account ?? ""}`, { platform: r.platform, account });
+  }
+  return [...seen.values()];
 }
 
 export function TakeoverBadge({ until }: { until: Date }) {
@@ -23,11 +45,11 @@ export function TakeoverBadge({ until }: { until: Date }) {
   return <Badge className="bg-amber-500/15 text-amber-300 ring-amber-500/40">✋ Manual Takeover Active · {min}m</Badge>;
 }
 
-export function ContactBadges({ c, platforms }: { c: Contact; platforms: (keyof typeof CONNECTORS)[] }) {
+export function ContactBadges({ c, channels }: { c: Contact; channels: Channel[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {platforms.map((p) => (
-        <PlatformBadge key={p} platform={p} />
+      {channels.map((ch) => (
+        <PlatformBadge key={`${ch.platform}|${ch.account ?? ""}`} platform={ch.platform} account={ch.account} />
       ))}
       <Badge className={MODE_COLOR[c.automationMode]}>{MODE_SHORT[c.automationMode]}</Badge>
       <Badge className={MOMENTUM_COLOR[c.momentum]}>{MOMENTUM_LABEL[c.momentum]}</Badge>
@@ -137,12 +159,14 @@ export async function ContactSidebar({ activeId }: { activeId?: string }) {
   const contacts = await prisma.contact.findMany({
     where: { archived: false },
     orderBy: [{ lastInboundAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
-    include: { rooms: { select: { platform: true } }, jobs: { where: { status: "AWAITING_APPROVAL" }, select: { id: true } } },
+    include: {
+      rooms: { select: { platform: true, accountName: true } },
+      jobs: { where: { status: "AWAITING_APPROVAL" }, select: { id: true } },
+    },
   });
   return (
     <aside className="space-y-1">
       {contacts.map((c) => {
-        const platforms = Array.from(new Set(c.rooms.map((r) => r.platform).filter(Boolean))) as (keyof typeof CONNECTORS)[];
         return (
           <Link
             key={c.id}
@@ -159,7 +183,7 @@ export async function ContactSidebar({ activeId }: { activeId?: string }) {
               </span>
             </div>
             <div className="mt-1">
-              <ContactBadges c={c} platforms={platforms} />
+              <ContactBadges c={c} channels={channelsOf(c.rooms)} />
             </div>
           </Link>
         );
@@ -173,6 +197,7 @@ export async function ContactSidebar({ activeId }: { activeId?: string }) {
   );
 }
 
-export function roomLabel(r: Pick<MatrixRoom, "platform" | "displayName">): string {
-  return `${r.platform ? CONNECTORS[r.platform].short : "?"} · ${r.displayName}`;
+export function roomLabel(r: Pick<MatrixRoom, "platform" | "displayName"> & { accountName?: string | null }): string {
+  const via = r.accountName ? ` @${r.accountName}` : "";
+  return `${r.platform ? CONNECTORS[r.platform].short : "?"}${via} · ${r.displayName}`;
 }

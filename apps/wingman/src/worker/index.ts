@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getSettings, getWorkerState } from "@/lib/settings";
 import { isBridgeBot, platformForGhost } from "@/lib/platforms";
 import { Ingestor } from "./ingest";
+import { AccountSync } from "./accounts";
 import { JobEngine } from "./jobs";
 import { log, errMsg } from "./log";
 import { MatrixClient, MatrixError } from "./matrix";
@@ -163,11 +164,13 @@ async function main() {
   matrixReady = true;
 
   const engine = new JobEngine(mx, telegram);
-  const ingest = new Ingestor(mx, mx.userId!, engine.hooks());
+  const accounts = new AccountSync();
+  const ingest = new Ingestor(mx, mx.userId!, engine.hooks(), accounts);
   const tasks = new TaskRunner(telegram);
 
   every(1000, () => engine.tick());
   every(10000, () => tasks.tick());
+  every(60000, () => accounts.sync());
   await syncLoop(mx, ingest);
 }
 

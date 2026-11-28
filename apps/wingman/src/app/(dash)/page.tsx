@@ -4,7 +4,7 @@ import { getProfile, getSettings } from "@/lib/settings";
 import { BLOCKER_LABEL, evaluateGates } from "@/lib/gates";
 import { MODE_LABEL } from "@/lib/labels";
 import { AutoRefresh, JobPanel } from "@/components/client";
-import { ContactBadges, PlatformBadge, relTime, toJobView } from "@/components/ui";
+import { channelsOf, ContactBadges, PlatformBadge, relTime, toJobView } from "@/components/ui";
 import { formatKst } from "@/lib/time";
 
 export default async function Home() {
@@ -14,7 +14,7 @@ export default async function Home() {
     prisma.replyJob.findMany({
       where: { status: { in: ["DEBOUNCING", "GENERATING", "AWAITING_APPROVAL", "SCHEDULED", "SENDING"] } },
       orderBy: { createdAt: "desc" },
-      include: { contact: { include: { rooms: { select: { platform: true } } } } },
+      include: { contact: { include: { rooms: { select: { id: true, platform: true, accountName: true } } } } },
       take: 30,
     }),
     prisma.contact.findMany({ where: { takeoverUntil: { gt: new Date() } } }),
@@ -77,20 +77,20 @@ export default async function Home() {
         {jobs.length === 0 && <p className="text-sm text-zinc-500">Nothing pending. New messages show up here.</p>}
         {jobs.map((j) => {
           const g = evaluateGates(settings, j.contact, j.platform);
-          const platforms = Array.from(new Set(j.contact.rooms.map((r) => r.platform).filter(Boolean))) as ("instagram" | "discord")[];
+          const jobAccount = j.contact.rooms.find((r) => r.id === j.roomId)?.accountName;
           return (
             <div key={j.id} className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Link href={`/contacts/${j.contactId}`} className="font-semibold hover:underline">
                   {j.contact.name}
                 </Link>
-                <PlatformBadge platform={j.platform} />
+                <PlatformBadge platform={j.platform} account={jobAccount} />
                 <span className="text-xs text-zinc-500">
                   {MODE_LABEL[j.contact.automationMode]} · {relTime(j.createdAt)} ago
                   {g.blockers.length > 0 && ` · ${g.blockers.map((b) => BLOCKER_LABEL[b]).join(", ")}`}
                 </span>
                 <span className="hidden sm:block">
-                  <ContactBadges c={j.contact} platforms={platforms} />
+                  <ContactBadges c={j.contact} channels={channelsOf(j.contact.rooms)} />
                 </span>
               </div>
               <JobPanel job={toJobView(j)} />

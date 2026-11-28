@@ -95,7 +95,7 @@ export class JobEngine {
   async onNewUnlinkedRoom(room: MatrixRoom) {
     if (!this.telegram || !room.platform) return;
     await this.telegram.send(
-      `🆕 New ${CONNECTORS[room.platform].label} chat: ${room.displayName}\n"${room.lastPreview}"\nLink it to a contact in the dashboard (Unlinked Chats).`,
+      `🆕 New ${CONNECTORS[room.platform].label}${room.accountName ? ` (@${room.accountName})` : ""} chat: ${room.displayName}\n"${room.lastPreview}"\nLink it to a contact in the dashboard (Unlinked Chats).`,
     );
   }
 

@@ -20,7 +20,7 @@ import {
 import { ImportForm } from "@/components/ImportForm";
 import { ModeSwitcher } from "@/components/ModeSwitcher";
 import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
-import { ContactBadges, ContactSidebar, PlatformBadge, roomLabel, TakeoverBadge, toJobView } from "@/components/ui";
+import { channelsOf, ContactBadges, ContactSidebar, PlatformBadge, roomLabel, TakeoverBadge, toJobView } from "@/components/ui";
 
 const TABS = ["timeline", "strategy", "memory", "settings", "import"] as const;
 type Tab = (typeof TABS)[number];
@@ -60,10 +60,10 @@ export default async function ContactPage({
   });
   if (!contact) notFound();
   const [settings, profiles] = await Promise.all([getSettings(), listProfiles()]);
-  const platforms = Array.from(new Set(contact.rooms.map((r) => r.platform).filter(Boolean))) as Platform[];
   const counts = await prisma.message.groupBy({ by: ["platform"], where: { contactId: id }, _count: true });
   const kakaoCount = counts.find((c) => c.platform === "kakaotalk")?._count ?? 0;
-  const badgePlatforms = kakaoCount ? [...platforms, "kakaotalk" as const] : platforms;
+  const badgeChannels = channelsOf(contact.rooms);
+  if (kakaoCount) badgeChannels.push({ platform: "kakaotalk" });
   const primaryPlatform = contact.rooms.find((r) => r.platform)?.platform ?? "instagram";
   const gates = evaluateGates(settings, contact, primaryPlatform);
 
@@ -77,7 +77,7 @@ export default async function ContactPage({
           <div>
             <h1 className="text-xl font-semibold">{contact.name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-              <ContactBadges c={contact} platforms={badgePlatforms} />
+              <ContactBadges c={contact} channels={badgeChannels} />
               <span>
                 {GOAL_LABEL[contact.relationshipGoal]} · {SPEECH_LABEL[contact.speechLevel]}
               </span>
@@ -142,7 +142,7 @@ async function Timeline({
   contactId: string;
   name: string;
   limit: number;
-  rooms: { id: string; platform: Platform | null; displayName: string }[];
+  rooms: { id: string; platform: Platform | null; displayName: string; accountName: string }[];
 }) {
   const [msgs, total, job] = await Promise.all([
     prisma.message.findMany({ where: { contactId }, orderBy: { ts: "desc" }, take: limit }),
@@ -153,6 +153,9 @@ async function Timeline({
     }),
   ]);
   msgs.reverse();
+  // Only label each bubble with my account when this person is on more than one of my IG accounts.
+  const accountByRoom = new Map(rooms.map((r) => [r.id, r.accountName]));
+  const multiAccount = new Set(rooms.filter((r) => r.platform === "instagram" && r.accountName).map((r) => r.accountName)).size > 1;
   let lastDay = "";
   return (
     <div className="space-y-3">
@@ -187,7 +190,7 @@ async function Timeline({
                     {m.body || <span className="opacity-60">({m.kind})</span>}
                   </div>
                   <div className={`mt-0.5 flex items-center gap-1 text-[10px] text-zinc-500 ${out ? "justify-end" : ""}`}>
-                    <PlatformBadge platform={m.platform} />
+                    <PlatformBadge platform={m.platform} account={multiAccount && m.roomId ? accountByRoom.get(m.roomId) : null} />
                     {formatKst(m.ts, false)}
                     {out && ORIGIN_TAG[m.origin] && <span>· {ORIGIN_TAG[m.origin]}</span>}
                     {m.edited && <span>· edited</span>}
@@ -374,7 +377,7 @@ function SettingsTab({
     automationMode: string;
     notes: string;
     archived: boolean;
-    rooms: { id: string; platform: Platform | null; displayName: string; remoteUserId: string | null }[];
+    rooms: { id: string; platform: Platform | null; displayName: string; remoteUserId: string | null; accountName: string }[];
   };
 }) {
   return (
@@ -409,7 +412,7 @@ function SettingsTab({
         {contact.rooms.map((r) => (
           <div key={r.id} className="flex items-center justify-between gap-2 text-sm">
             <span className="flex items-center gap-2">
-              {r.platform && <PlatformBadge platform={r.platform} />}
+              {r.platform && <PlatformBadge platform={r.platform} account={r.accountName} />}
               {r.displayName}
               <span className="hidden text-xs text-zinc-600 sm:inline">{r.remoteUserId}</span>
             </span>

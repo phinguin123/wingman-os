@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { createContact, setArchived } from "@/app/actions";
 import { ActionButton } from "@/components/client";
 import { ActionForm, SubmitButton } from "@/components/feedback";
-import { ContactSidebar } from "@/components/ui";
+import { channelsOf, ContactSidebar, PlatformBadge } from "@/components/ui";
 import { ModeSwitcher } from "@/components/ModeSwitcher";
 import { getSettings, listProfiles } from "@/lib/settings";
 import { ProfilePicker } from "@/components/ProfilePicker";
@@ -12,7 +12,11 @@ import { GOAL_LABEL } from "@/lib/labels";
 export default async function ContactsPage() {
   const [archived, active, settings, profiles] = await Promise.all([
     prisma.contact.findMany({ where: { archived: true }, orderBy: { updatedAt: "desc" } }),
-    prisma.contact.findMany({ where: { archived: false }, orderBy: { name: "asc" } }),
+    prisma.contact.findMany({
+      where: { archived: false },
+      orderBy: { name: "asc" },
+      include: { rooms: { select: { platform: true, accountName: true } } },
+    }),
     getSettings(),
     listProfiles(),
   ]);
@@ -41,9 +45,14 @@ export default async function ContactsPage() {
             </div>
             {active.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3">
-                <Link href={`/contacts/${c.id}`} className="font-medium hover:text-violet-300">
-                  {c.name}
-                </Link>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <Link href={`/contacts/${c.id}`} className="font-medium hover:text-violet-300">
+                    {c.name}
+                  </Link>
+                  {channelsOf(c.rooms).map((ch) => (
+                    <PlatformBadge key={`${ch.platform}|${ch.account ?? ""}`} platform={ch.platform} account={ch.account} />
+                  ))}
+                </span>
                 <div className="flex flex-wrap items-center gap-2">
                   {profiles.length > 1 && (
                     <ProfilePicker key={`p${c.profileId}`} contactId={c.id} name={c.name} value={c.profileId} profiles={profileOpts} compact />

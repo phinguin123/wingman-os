@@ -1,4 +1,5 @@
 import { getSettings } from "@/lib/settings";
+import { prisma } from "@/lib/db";
 import { saveSettings } from "@/app/actions";
 import { ActionForm, SubmitButton, UnsavedHint } from "@/components/feedback";
 
@@ -25,7 +26,8 @@ function Toggle({ name, label, checked, hint }: { name: string; label: string; c
 }
 
 export default async function SettingsPage() {
-  const s = await getSettings();
+  const [s, worker] = await Promise.all([getSettings(), prisma.workerState.findUnique({ where: { id: 1 } })]);
+  const igAccounts = (Array.isArray(worker?.bridgeAccounts) ? worker.bridgeAccounts : []) as { id: string; name: string; rooms: number }[];
   const telegram = !!process.env.TELEGRAM_BOT_TOKEN && !!process.env.TELEGRAM_ADMIN_CHAT_ID;
   return (
     <ActionForm action={saveSettings} success="Settings saved" className="space-y-6" warnUnsaved>
@@ -43,6 +45,25 @@ export default async function SettingsPage() {
         <div className="grid gap-2 sm:grid-cols-2">
           <Toggle name="instagramAutoReply" label="Instagram auto-reply" checked={s.instagramAutoReply} />
           <Toggle name="discordAutoReply" label="Discord auto-reply" checked={s.discordAutoReply} />
+        </div>
+        <div className="rounded-lg border border-zinc-800 p-3">
+          <div className="text-sm font-medium">Connected Instagram accounts</div>
+          {igAccounts.length === 0 ? (
+            <p className="text-xs text-zinc-500">None found yet (the list refreshes every minute).</p>
+          ) : (
+            <ul className="mt-1 space-y-0.5 text-sm">
+              {igAccounts.map((a) => (
+                <li key={a.id}>
+                  <span className="text-pink-300">@{a.name || a.id}</span>{" "}
+                  <span className="text-xs text-zinc-500">· {a.rooms} DM{a.rooms === 1 ? "" : "s"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-1 text-[11px] text-zinc-500">
+            To add another account, send <code>login</code> to the Instagram bridge bot in Element again. Each chat is tagged with the
+            account it belongs to (IG @name), and replies always go out from that account.
+          </p>
         </div>
       </section>
 

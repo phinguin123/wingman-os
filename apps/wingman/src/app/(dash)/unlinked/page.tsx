@@ -34,7 +34,7 @@ export default async function UnlinkedPage() {
         <div key={r.id} className="card space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              {r.platform && <PlatformBadge platform={r.platform} />}
+              {r.platform && <PlatformBadge platform={r.platform} account={r.accountName} />}
               <span className="font-semibold">{r.displayName || r.remoteUserId}</span>
               <span className="text-xs text-zinc-500">
                 {r._count.messages} msgs · {relTime(r.lastMessageAt)}
@@ -66,7 +66,7 @@ export default async function UnlinkedPage() {
             {ignored.map((r) => (
               <div key={r.id} className="flex items-center justify-between text-sm">
                 <span>
-                  {r.platform && <PlatformBadge platform={r.platform} />} {r.displayName}
+                  {r.platform && <PlatformBadge platform={r.platform} account={r.accountName} />} {r.displayName}
                 </span>
                 <ActionButton action={setRoomIgnored.bind(null, r.id, false)} className="btn text-xs" success="Restored to Unlinked">
                   Restore

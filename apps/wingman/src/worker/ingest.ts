@@ -1,6 +1,7 @@
 import { Prisma, type Direction, type MatrixRoom, type MessageOrigin, type Platform, type RoomKind } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { isBridgeBot, platformForGhost } from "@/lib/platforms";
+import type { AccountSync } from "./accounts";
 import { log, errMsg } from "./log";
 import { WINGMAN_MARKER, type MatrixClient, type MatrixEvent } from "./matrix";
 
@@ -63,6 +64,7 @@ export class Ingestor {
     private mx: MatrixClient,
     private me: string,
     private hooks: IngestHooks,
+    private accounts?: AccountSync,
   ) {}
 
   async classify(roomId: string): Promise<{
@@ -108,6 +110,10 @@ export class Ingestor {
         log.warn("classify failed", { roomId, e: errMsg(e) });
         room = room ?? (await prisma.matrixRoom.upsert({ where: { id: roomId }, create: { id: roomId }, update: {} }));
       }
+    }
+    if (room && room.platform === "instagram" && !room.accountId && this.accounts) {
+      const acct = await this.accounts.forRoom(roomId);
+      if (acct) room = { ...room, ...acct };
     }
     this.dirty.delete(roomId);
     this.remember(room!);
