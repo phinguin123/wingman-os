@@ -49,11 +49,11 @@ export default async function SettingsPage() {
       <section className="card space-y-3">
         <h2 className="font-semibold">Human takeover & pacing</h2>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Num name="takeoverCooldownMin" label="Takeover cooldown (min)" value={s.takeoverCooldownMin} hint="After you reply from your phone / PC, that contact is paused this long." />
+          <Num name="takeoverCooldownMin" label="Takeover cooldown (min)" value={s.takeoverCooldownMin} hint="0 = no pause: your own reply just cancels whatever Wingman had queued. Above 0, that contact is paused this long after you reply." />
           <Num name="debounceMinSec" label="Debounce min (s)" value={s.debounceMinSec} hint="Wait for them to finish sending bubbles." />
           <Num name="debounceMaxSec" label="Debounce max (s)" value={s.debounceMaxSec} />
-          <Num name="replyDelayMinSec" label="Full-Auto delay min (s)" value={s.replyDelayMinSec} hint="Counted from their last message." />
-          <Num name="replyDelayMaxSec" label="Full-Auto delay max (s)" value={s.replyDelayMaxSec} />
+          <Num name="replyDelayMinSec" label="Full-Auto shortest delay (s)" value={s.replyDelayMinSec} hint="Each reply picks its own delay from the chat's tempo (instant-ish to an hour). These are the hard limits." />
+          <Num name="replyDelayMaxSec" label="Full-Auto longest delay (s)" value={s.replyDelayMaxSec} />
           <Num name="semiAutoCountdownSec" label="Semi-Auto countdown (s)" value={s.semiAutoCountdownSec} />
         </div>
       </section>

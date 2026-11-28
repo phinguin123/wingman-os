@@ -90,7 +90,7 @@ export async function saveSettings(form: FormData) {
     data: {
       instagramAutoReply: b(form, "instagramAutoReply"),
       discordAutoReply: b(form, "discordAutoReply"),
-      takeoverCooldownMin: n(form, "takeoverCooldownMin", cur.takeoverCooldownMin, 1, 24 * 60),
+      takeoverCooldownMin: n(form, "takeoverCooldownMin", cur.takeoverCooldownMin, 0, 24 * 60),
       debounceMinSec: debounceMin,
       debounceMaxSec: Math.max(debounceMin, n(form, "debounceMaxSec", cur.debounceMaxSec, 0, 600)),
       replyDelayMinSec: delayMin,
@@ -296,7 +296,9 @@ export async function sendManual(contactId: string, roomId: string, text: string
   });
   await prisma.contact.update({
     where: { id: contactId },
-    data: { takeoverUntil: new Date(Date.now() + settings.takeoverCooldownMin * 60_000) },
+    data: {
+      takeoverUntil: settings.takeoverCooldownMin > 0 ? new Date(Date.now() + settings.takeoverCooldownMin * 60_000) : null,
+    },
   });
   await prisma.replyJob.create({
     data: {

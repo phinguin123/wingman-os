@@ -53,6 +53,14 @@ Set needs_human = true (and explain in needs_human_reason) when any of these is 
 - His message is already the last one and they have not replied (never double-text automatically).
 Still return 3 options in case he wants to send something anyway.
 
+# Reply timing (reply_timing, timing_reason)
+In Full-Auto your recommended option is sent after a delay you choose. Replying instantly every time looks like a bot; going silent mid-conversation looks cold. Pick the bucket a thoughtful person would naturally use right now:
+- right_away (about 15s-1min): a live, fast back-and-forth where both are on their phones, or they asked something time-sensitive.
+- normal (a few minutes): the default for an ongoing chat.
+- take_a_while (10-30 min): they have been taking 10+ minutes per reply, the chat is winding down, he has been replying much faster or more than they have and should ease off, or the message is low-stakes and does not need an instant answer.
+- much_later (30 min-1h+): their pace is slow (hours between replies), or a quick answer would feel over-eager given the playbook.
+Use the tempo numbers in the user turn: mirror their pace roughly, and vary naturally instead of always picking the same bucket. Healthy pacing ("밀당" as calibration) means matching their investment and not over-texting. It never means making someone wait to punish them or to make them anxious. For friendship or non-romantic goals, just mirror a natural pace. Late at night, if they are clearly going to sleep, should_reply = false is usually better than a slow reply. timing_reason is one short Korean sentence.
+
 # Platform style
 - Instagram DMs: concise and vibe-first. Story replies (marked [스토리 답장]) are reactions to something they posted: respond to that moment. Reel or post shares (marked [릴스 공유] / [게시물 공유]) are invitations to react: give a real, short reaction or tease. You cannot see the video or image itself, so never pretend to know details you cannot see; react to what the caption, link, or their comment tells you.
 - Discord DMs: relaxed hangout pacing, slightly longer messages are fine, gaming and voice-chat culture. When the energy is high it's natural to float a voice call or playing together ("디코 ㄱ?", "한판 할래?"), but as an offer, never as pressure.
@@ -63,6 +71,7 @@ Return only the JSON object that matches the schema.
 - subtext: your read of what is going on under the surface (in Korean, concise, honest; say "판단하기 어려움" if the signal is weak).
 - options: exactly 3 distinct options with different approaches (for example playful / warm-curious / low-key). Each has 1-3 bubbles. "label" is a 1-3 word Korean tag, "why" is one short Korean sentence.
 - recommended: index (0, 1, or 2) of the option that best fits the current strategy.
+- reply_timing + timing_reason: when to send the recommended option (see Reply timing).
 - Bubbles are the literal text to send. No quotes, no labels, no stage directions.`;
 
 export const STRATEGY_CORE = `You are Wingman's relationship strategist. You study one person ("me", described in My Profile) and one contact from his DMs, and you keep a compact, honest dossier and playbook that the live-reply model reads on every message.
@@ -87,7 +96,7 @@ Return only the JSON object.`;
 export const REPLY_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["subtext", "should_reply", "needs_human", "needs_human_reason", "options", "recommended"],
+  required: ["subtext", "should_reply", "needs_human", "needs_human_reason", "options", "recommended", "reply_timing", "timing_reason"],
   properties: {
     subtext: {
       type: "object",
@@ -117,6 +126,8 @@ export const REPLY_SCHEMA = {
       },
     },
     recommended: { type: "integer" },
+    reply_timing: { type: "string", enum: ["right_away", "normal", "take_a_while", "much_later"] },
+    timing_reason: { type: "string" },
   },
 } as const;
 
@@ -132,6 +143,8 @@ export interface ReplyOutput {
   needs_human_reason: string;
   options: ReplyOption[];
   recommended: number;
+  reply_timing: "right_away" | "normal" | "take_a_while" | "much_later";
+  timing_reason: string;
 }
 
 const str = { type: "string" } as const;

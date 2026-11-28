@@ -5,6 +5,7 @@ import { CONNECTORS } from "../platforms";
 import { MODELS } from "../pricing";
 import { getProfile, getSettings } from "../settings";
 import { formatKst } from "../time";
+import { computeTempo, renderTempo, REPLY_TIMINGS } from "../pacing";
 import { callStructured, type Effort } from "./client";
 import { REPLY_CORE, REPLY_SCHEMA, renderContact, renderProfile, renderTranscript, type ReplyOutput } from "./prompts";
 
@@ -54,11 +55,16 @@ export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { 
     },
   ];
 
+  const tempo = computeTempo(recent);
+  const lastIn = [...recent].reverse().find((m) => m.direction === "IN");
+  const minsSinceIn = lastIn ? (Date.now() - lastIn.ts.getTime()) / 60000 : 0;
+
   const transcript = recent.length ? renderTranscript(recent, contact.name) : "(no messages yet)";
   const user =
     `<conversation>\n${transcript}\n</conversation>\n\n` +
     `Current time: ${formatKst(new Date())} KST\n` +
     `Reply channel: ${CONNECTORS[ctx.platform].label} DM\n` +
+    `${renderTempo(tempo, minsSinceIn)}\n` +
     (ctx.steer ? `His steer for this reply: ${ctx.steer}\n` : "") +
     `Lines marked 나(직접) are messages he typed himself in the native app; match that voice closely.\n` +
     `Write the subtext read and 3 reply options for his next message.`;
@@ -99,5 +105,7 @@ function sanitize(o: ReplyOutput): ReplyOutput {
     needs_human_reason: o.needs_human_reason ?? "",
     options,
     recommended,
+    reply_timing: (REPLY_TIMINGS as readonly string[]).includes(o.reply_timing) ? o.reply_timing : "normal",
+    timing_reason: (o.timing_reason ?? "").trim(),
   };
 }

@@ -7,6 +7,7 @@ import type { ReplyOption, ReplyOutput } from "@/lib/claude/prompts";
 import { getSettings } from "@/lib/settings";
 import { inQuietHours, quietHoursEnd, randInt, sleep } from "@/lib/time";
 import { CONNECTORS } from "@/lib/platforms";
+import { computeTempo, pickDelaySec, TIMING_LABEL } from "@/lib/pacing";
 import { log, errMsg } from "./log";
 import type { MatrixClient } from "./matrix";
 import type { Telegram } from "./telegram";
@@ -71,12 +72,18 @@ export class JobEngine {
 
   async onManualOutbound(contactId: string, _roomId: string, platform: Platform) {
     const settings = await getSettings();
+    // Whatever Wingman had queued (or is typing right now) is stale: he answered himself.
+    const cancelled = await prisma.replyJob.updateMany({
+      where: { contactId, status: { in: [...OPEN, "SENDING"] } },
+      data: { status: "CANCELLED", cancelReason: "you replied from the app", countdownActive: false },
+    });
+    if (settings.takeoverCooldownMin <= 0) {
+      await prisma.contact.update({ where: { id: contactId }, data: { takeoverUntil: null } });
+      log.info("manual reply (no pause)", { contactId, platform, cancelled: cancelled.count });
+      return;
+    }
     const until = new Date(Date.now() + settings.takeoverCooldownMin * 60 * 1000);
     const contact = await prisma.contact.update({ where: { id: contactId }, data: { takeoverUntil: until } });
-    const cancelled = await prisma.replyJob.updateMany({
-      where: { contactId, status: { in: OPEN } },
-      data: { status: "CANCELLED", cancelReason: "manual takeover (you replied from the app)", countdownActive: false },
-    });
     log.info("manual takeover", { contactId, platform, cancelled: cancelled.count, until: until.toISOString() });
     if (this.telegram && settings.telegramTakeoverAlerts) {
       await this.telegram.send(
@@ -194,16 +201,24 @@ export class JobEngine {
 
     if (mode === "FULL_AUTO" && best) {
       const sinceInbound = contact.lastInboundAt ? Date.now() - contact.lastInboundAt.getTime() : 0;
-      const target = randInt(settings.replyDelayMinSec, settings.replyDelayMaxSec) * 1000;
-      let sendAt = new Date(Date.now() + Math.max(2000, target - sinceInbound));
+      const recent = await prisma.message.findMany({
+        where: { contactId: contact.id, ts: { gt: new Date(Date.now() - 7 * 24 * 3600 * 1000) } },
+        orderBy: { ts: "desc" },
+        take: 120,
+        select: { ts: true, direction: true },
+      });
+      const tempo = computeTempo(recent.reverse());
+      const delaySec = pickDelaySec(out.reply_timing, tempo, settings.replyDelayMinSec, settings.replyDelayMaxSec);
+      let sendAt = new Date(Date.now() + Math.max(2000, delaySec * 1000 - sinceInbound));
       if (settings.quietHoursEnabled && settings.quietMode === "delay" && inQuietHours(sendAt, settings.quietStart, settings.quietEnd)) {
         sendAt = new Date(quietHoursEnd(sendAt, settings.quietEnd).getTime() + randInt(5, 40) * 60 * 1000);
       }
+      const timing = `${TIMING_LABEL[out.reply_timing]}${out.timing_reason ? `: ${out.timing_reason}` : ""}`;
       await prisma.replyJob.update({
         where: { id: job.id },
-        data: { ...common, status: "SCHEDULED", sendAt, finalBubbles: best.bubbles },
+        data: { ...common, subtext: { ...out.subtext, timing }, status: "SCHEDULED", sendAt, finalBubbles: best.bubbles },
       });
-      log.info("full-auto scheduled", { jobId: job.id, sendAt: sendAt.toISOString() });
+      log.info("full-auto scheduled", { jobId: job.id, timing: out.reply_timing, delaySec, sendAt: sendAt.toISOString() });
       return;
     }
 
@@ -311,6 +326,8 @@ export class JobEngine {
           await sleep(typingMs);
         }
         if (auto) {
+          const now = await prisma.replyJob.findUnique({ where: { id: job.id }, select: { status: true } });
+          if (now?.status !== "SENDING") throw new Error("aborted mid-send: you replied yourself");
           const c = await prisma.contact.findUniqueOrThrow({ where: { id: job.contactId } });
           const s = await getSettings();
           const late = autoSendBlockers(s, c, job.platform);

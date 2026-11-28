@@ -74,7 +74,7 @@ export interface JobView {
   origin: string;
   countdownActive: boolean;
   sendAt: string | null;
-  subtext: { read: string; mood: string; interest: string; what_they_want: string } | null;
+  subtext: { read: string; mood: string; interest: string; what_they_want: string; timing?: string } | null;
   options: { label: string; bubbles: string[]; why: string }[];
   recommended: number;
   needsHuman: boolean;
@@ -128,6 +128,7 @@ export function JobPanel({ job, compact = false }: { job: JobView; compact?: boo
             </button>
           )}
         </div>
+        {job.subtext?.timing && <p className="text-xs text-zinc-500">⏱ {job.subtext.timing}</p>}
         <div className="space-y-1">
           {job.finalBubbles.map((b, i) => (
             <div key={i} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-violet-600/80 px-3 py-1.5">
