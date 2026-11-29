@@ -91,6 +91,7 @@ const NAV = [
   { href: "/contacts", label: "Contacts" },
   { href: "/unlinked", label: "Unlinked" },
   { href: "/profile", label: "My Profiles" },
+  { href: "/rules", label: "AI Rules" },
   { href: "/settings", label: "Settings" },
   { href: "/costs", label: "Costs" },
 ];

@@ -82,7 +82,7 @@ that same user, so it sees every DM room and sends as the owner.
 - Pages under `app/(dash)/`: `page.tsx` (Home: job queue, takeovers, worker status), `contacts/`
   (list with one-click mode and profile pickers), `contacts/[id]/` (tabs: timeline, strategy, memory,
   settings, import), `unlinked/` (assign bridge rooms to contacts), `profile/` (several "My
-  Profiles" = texting styles), `settings/`, `costs/`.
+  Profiles" = texting styles), `rules/` (general AI rules for every conversation), `settings/`, `costs/`.
 - `components/client.tsx` (job panel, composer, kill switch), `feedback.tsx` (`ActionForm`,
   `runAction`, toasts), `ModeSwitcher.tsx`, `ProfilePicker.tsx`, `ui.tsx` (badges, nav, sidebar).
 - `app/api/health/route.ts`: unauthenticated health check.
@@ -176,6 +176,7 @@ dashboard / after an import, or nightly at `nightlyHourKst` for contacts with ne
 
 | Goal | Edit |
 |---|---|
+| The owner's general conversation rules | Edited on `/rules` (`AppSettings.conversationRules`, null = starter rules in `lib/claude/rules.ts`). Rendered by `renderRules()` as a system block after the core prompt, for replies and strategy. They beat the style defaults, never the honesty / hand-off / no-double-text rules; profile rules beat them. |
 | Reply voice, rules, output shape | `lib/claude/prompts.ts` (`REPLY_CORE`, `REPLY_SCHEMA`), then the `ReplyOutput` type and `sanitize()` in `reply.ts`. |
 | What context the reply model sees | `lib/claude/reply.ts` (user turn) and `renderContact` / `renderProfile` in `prompts.ts`. Keep volatile data in the user turn so the system blocks stay cacheable. |
 | Timing behaviour | `lib/pacing.ts` (`RANGE`, mirroring weight, live cap) and the timing section of `REPLY_CORE`. |

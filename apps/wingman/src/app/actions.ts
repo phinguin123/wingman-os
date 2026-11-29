@@ -121,6 +121,16 @@ const PROFILE_FIELDS = [
   "voiceSamples", "laughStyle", "tildeUsage", "emojiUsage", "typicalBubbleLength", "antiSlopRules", "extraNotes",
 ] as const;
 
+/** General conversation rules for the AI (/rules page). An empty box is saved as "no rules". */
+export async function saveConversationRules(form: FormData) {
+  await requireAuth();
+  await getSettings();
+  const rules = String(form.get("conversationRules") ?? "").replace(/\r\n/g, "\n").trim();
+  if (rules.length > 8000) return { error: "That's too long (max 8,000 characters). Keep the rules that matter most." };
+  await prisma.appSettings.update({ where: { id: 1 }, data: { conversationRules: rules } });
+  revalidatePath("/rules");
+}
+
 export async function saveProfile(id: number, form: FormData) {
   await requireAuth();
   const data: Record<string, string | number | boolean | null> = {};

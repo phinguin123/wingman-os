@@ -7,7 +7,8 @@ import { getProfile, getSettings } from "../settings";
 import { formatKst } from "../time";
 import { computeTempo, renderTempo, REPLY_TIMINGS } from "../pacing";
 import { callStructured, type Effort } from "./client";
-import { REPLY_CORE, REPLY_SCHEMA, renderContact, renderProfile, renderTranscript, type ReplyOutput } from "./prompts";
+import { REPLY_CORE, REPLY_SCHEMA, renderContact, renderProfile, renderRules, renderTranscript, type ReplyOutput } from "./prompts";
+import { effectiveRules } from "./rules";
 
 export interface ReplyContext {
   contactId: string;
@@ -19,7 +20,7 @@ export interface ReplyContext {
 
 /**
  * Live reply + subtext read with claude-sonnet-5-5.
- * Cached prefix: REPLY_CORE + My Profile (breakpoint) + contact dossier/strategy (breakpoint).
+ * Cached prefix: REPLY_CORE + conversation rules + My Profile (breakpoint) + contact dossier/strategy (breakpoint).
  */
 export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { costUsd: number }> {
   const [settings, contact] = await Promise.all([
@@ -45,8 +46,11 @@ export async function generateReply(ctx: ReplyContext): Promise<ReplyOutput & { 
     new Set(contact.rooms.map((r) => r.platform).filter((p): p is Platform => !!p).map((p) => CONNECTORS[p].label)),
   ).sort();
 
+  const rules = renderRules(effectiveRules(settings.conversationRules), "reply");
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: REPLY_CORE },
+    // General conversation rules (/rules page); cached together with the profile below.
+    ...(rules ? [{ type: "text" as const, text: rules }] : []),
     { type: "text", text: renderProfile(profile), cache_control: { type: "ephemeral" } },
     {
       type: "text",

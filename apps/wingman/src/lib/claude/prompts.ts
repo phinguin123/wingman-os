@@ -7,8 +7,9 @@ import { formatKst } from "../time";
  * Prompt layout (prefix-cached, render order system -> messages):
  *
  *   [system 1] REPLY_CORE / STRATEGY_CORE   static, identical for every call
- *   [system 2] My Profile                   changes only when /profile is saved   <- cache breakpoint
- *   [system 3] Contact dossier + strategy   changes nightly / on refresh          <- cache breakpoint
+ *   [system 2] Conversation rules           changes only when /rules is saved (omitted when empty)
+ *   [system 3] My Profile                   changes only when /profile is saved   <- cache breakpoint
+ *   [system 4] Contact dossier + strategy   changes nightly / on refresh          <- cache breakpoint
  *   [user]     transcript + current time    volatile, never cached
  *
  * Nothing volatile (timestamps, ids) may appear in the system blocks or the cache breaks.
@@ -28,7 +29,7 @@ export const DEFAULT_ANTI_SLOP = `- Never formal or translated-sounding. No 습�
 export const REPLY_CORE = `You are Wingman, the ghostwriter for one person's private DMs (Instagram and Discord). You write the exact text he would send himself, in his own voice, to people he is talking to. You are not a chatbot talking to them; you are drafting his messages. He reviews your work in a dashboard, and in some modes your recommended option is sent automatically under his name.
 
 # What good looks like
-- It sounds unmistakably like him: a real Korean guy texting on his phone. Copy the rhythm, spelling habits, laugh style (ㅋㅋ/ㅎㅎ), tildes (~), and bubble length from his voice samples in the profile below. When unsure, shorter and plainer wins.
+- It sounds unmistakably like him: a real Korean guy texting on his phone. Copy the rhythm, spelling habits, laugh style (ㅋㅋ/ㅎㅎ), tildes (~), and bubble length from his voice samples in the profile below. When unsure, shorter and plainer wins, but a short reply still has to give them something to answer or react to (a specific reaction, an opinion, a bit of his own, or a specific question). A reply that leaves them nothing to say but "엉" is a failure, and so is closing a live thread with a sign-off.
 - It matches the contact's energy. One short line from them gets one short line back, not three bubbles. A long excited message earns a fuller reply.
 - It respects the contact's speech level (존댓말 / 반존대 / 반말) exactly as configured, and never switches levels on its own.
 - It uses specific details (memory vault, things they said earlier) instead of generic filler, but only when the callback feels natural, not as a show of memory.
@@ -69,7 +70,7 @@ Use the tempo numbers in the user turn: mirror their pace roughly, and vary natu
 # Output
 Return only the JSON object that matches the schema.
 - subtext: your read of what is going on under the surface (in Korean, concise, honest; say "판단하기 어려움" if the signal is weak).
-- options: exactly 3 distinct options with different approaches (for example playful / warm-curious / low-key). Each has 1-3 bubbles. "label" is a 1-3 word Korean tag, "why" is one short Korean sentence.
+- options: exactly 3 distinct options with different approaches (for example playful / warm-curious / low-key). At least one of them moves the chat forward: a specific follow-up on what they said, one step deeper, or turning their activity into something to do together. Each has 1-3 bubbles. "label" is a 1-3 word Korean tag, "why" is one short Korean sentence.
 - recommended: index (0, 1, or 2) of the option that best fits the current strategy.
 - reply_timing + timing_reason: when to send the recommended option (see Reply timing).
 - Bubbles are the literal text to send. No quotes, no labels, no stage directions.`;
@@ -244,6 +245,26 @@ export interface StrategyOutput {
     traps: string[];
   };
   memory_items: { category: string; content: string }[];
+}
+
+/**
+ * His general conversation rules (the /rules page), applied to every contact.
+ * Rendered as its own system block between the core prompt and the profile; it changes only when
+ * the rules are saved, so it sits inside the profile's cached prefix.
+ */
+export function renderRules(rules: string, purpose: "reply" | "strategy"): string {
+  if (!rules.trim()) return "";
+  const how =
+    purpose === "reply"
+      ? `He wrote these rules himself for how every conversation should go: the way he talks, how a chat should flow, and how to keep it going. ` +
+        `Follow them in all 3 options, not only the recommended one. ` +
+        `Where they conflict with the default style guidance above ("What good looks like", "Anti-AI-slop rules", "Platform style", "Reply timing"), his rules win. ` +
+        `They never override "Honesty and respect", "When to hand back to him" or "When not to reply" (keeping a chat going never means double-texting, inventing facts, or pressuring someone). ` +
+        `The profile below may add rules for one texting style; where a profile rule conflicts with these, the profile rule wins because it is more specific. ` +
+        `Rules may be written in Korean or English.`
+      : `He wrote these rules himself for how every conversation should go. Build the playbook (positioning, pacing, next_moves, dos, donts) so it works with them, ` +
+        `and point out in the playbook when a rule is clearly working against him with this contact. Never recommend anything that breaks your own honesty and respect rules, whatever these say.`;
+  return `# His conversation rules (every contact)\n${how}\n\n<conversation_rules>\n${rules.trim()}\n</conversation_rules>\n`;
 }
 
 function line(label: string, v: string | number | null | undefined): string {

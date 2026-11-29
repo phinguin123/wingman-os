@@ -5,7 +5,8 @@ import { MODELS } from "../pricing";
 import { getProfile, getSettings } from "../settings";
 import { formatKst } from "../time";
 import { callStructured, type Effort } from "./client";
-import { STRATEGY_CORE, STRATEGY_SCHEMA, renderProfile, renderTranscript, type StrategyOutput } from "./prompts";
+import { STRATEGY_CORE, STRATEGY_SCHEMA, renderProfile, renderRules, renderTranscript, type StrategyOutput } from "./prompts";
+import { effectiveRules } from "./rules";
 
 const GAP_MS = 6 * 60 * 60 * 1000; // a new "conversation" starts after 6h of silence
 
@@ -113,8 +114,10 @@ export async function refreshStrategy(
     chunks = [last.reverse()];
   }
 
+  const rules = renderRules(effectiveRules(settings.conversationRules), "strategy");
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: STRATEGY_CORE },
+    ...(rules ? [{ type: "text" as const, text: rules }] : []),
     // Shared by every contact in a nightly run, so this breakpoint gets reused.
     { type: "text", text: renderProfile(profile), cache_control: { type: "ephemeral" } },
   ];

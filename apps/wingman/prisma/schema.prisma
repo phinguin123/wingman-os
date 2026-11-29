@@ -118,6 +118,7 @@ model AppSettings {
   telegramTakeoverAlerts  Boolean  @default(false)
   historyMessagesForReply Int      @default(60)
   strategyCharBudget      Int      @default(120000)
+  conversationRules       String? // general AI rules for every contact; null = never saved, use the starter rules
   updatedAt               DateTime @updatedAt
 }
 

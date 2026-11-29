@@ -270,6 +270,8 @@ Open the dashboard (Tailscale URL, your domain, or http://localhost:3000 through
 
 1. **My Profile**: fill in the basics and paste **15–30 real messages you've sent** into Voice samples.
    This matters most for replies sounding like you.
+   **AI Rules**: general rules for every conversation (how you talk, how chats flow, how to keep the
+   back-and-forth going). It starts with a starter set that's already in use; edit it and click ideas to add them.
 2. **Unlinked**: link each DM to a contact. Link her Instagram *and* Discord rooms to the **same** contact
    to merge both into one timeline.
 3. In each contact → **Settings**: set the relationship goal, speech level (`존댓말` / `반존대` / `반말`)
